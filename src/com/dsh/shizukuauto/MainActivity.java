@@ -24,6 +24,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.net.Uri;
 import android.net.nsd.NsdManager;
 import android.net.nsd.NsdServiceInfo;
 import android.net.wifi.WifiManager;
@@ -141,6 +142,7 @@ public class MainActivity extends Activity {
     private boolean edgeDragging = false;
     private boolean dragClosing = false;
     private float edgeStartX, edgeStartY;
+    private android.view.VelocityTracker velocityTracker;
     private boolean switchingTheme = false;
     private volatile boolean destroyed = false;
 
@@ -368,6 +370,11 @@ public class MainActivity extends Activity {
     public boolean dispatchTouchEvent(MotionEvent ev) {
         if (view != null) {
             final int action = ev.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                if (velocityTracker == null) velocityTracker = android.view.VelocityTracker.obtain();
+                else velocityTracker.clear();
+            }
+            if (velocityTracker != null) velocityTracker.addMovement(ev);
             if (!drawerOpen) {
                 switch (action) {
                     case MotionEvent.ACTION_DOWN:
@@ -434,13 +441,24 @@ public class MainActivity extends Activity {
                     case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL:
                         finishDrawerDrag(action == MotionEvent.ACTION_UP);
+                        releaseVelocityTracker();
                         return true;
                     default:
                         break;
                 }
             }
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                releaseVelocityTracker();
+            }
         }
         return super.dispatchTouchEvent(ev);
+    }
+
+    private void releaseVelocityTracker() {
+        if (velocityTracker != null) {
+            velocityTracker.recycle();
+            velocityTracker = null;
+        }
     }
 
     private void cancelChildGesture(MotionEvent ev) {
@@ -477,7 +495,16 @@ public class MainActivity extends Activity {
         if (!drawerOpen || drawerPanel == null || drawerRoot == null || drawerWidth <= 0) return;
         float p = Math.max(0f, Math.min(1f,
                 (drawerPanel.getTranslationX() + drawerWidth) / (float) drawerWidth));
-        boolean open = closing ? (!release || p > 0.68f) : (release && p > 0.32f);
+        float vx = 0f;
+        if (velocityTracker != null) {
+            velocityTracker.computeCurrentVelocity(1000);
+            vx = velocityTracker.getXVelocity();
+        }
+        float flickThreshold = view.dp(160);
+        boolean flickOpen = vx > flickThreshold;
+        boolean flickClose = vx < -flickThreshold;
+        boolean open = closing ? (!release || (p > 0.80f && !flickClose))
+                : (release && (p > 0.18f || flickOpen));
         if (!open) {
             hideDrawer();
             return;
@@ -647,6 +674,41 @@ public class MainActivity extends Activity {
                     toast("已复制");
                 }));
         body.addView(quickGroup, view.lp(MP, WC));
+
+        // ---- 开源 ----
+        body.addView(drawerSection("开源"));
+        LinearLayout openCard = drawerCard();
+        openCard.setPadding(view.dp(2), view.dp(2), view.dp(2), view.dp(2));
+        LinearLayout repoRow = view.hbox();
+        repoRow.setGravity(Gravity.CENTER_VERTICAL);
+        repoRow.setPadding(view.dp(12), view.dp(12), view.dp(12), view.dp(8));
+        ImageView repoIcon = new ImageView(this);
+        repoIcon.setImageResource(R.drawable.ic_source);
+        repoIcon.setColorFilter(C_ACCENT);
+        repoIcon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        repoIcon.setBackground(view.round(C_SEG, 10));
+        repoIcon.setPadding(view.dp(8), view.dp(8), view.dp(8), view.dp(8));
+        repoRow.addView(repoIcon, new LinearLayout.LayoutParams(view.dp(34), view.dp(34)));
+        LinearLayout repoTexts = view.vbox();
+        LinearLayout.LayoutParams rt = view.lp(0, WC, 1f);
+        rt.leftMargin = view.dp(12);
+        repoRow.addView(repoTexts, rt);
+        repoTexts.addView(view.text("GitHub 仓库", 14, C_INK, true), view.lp(MP, WC));
+        TextView repoUrl = view.text("github.com/li20100601/ShizukuAuto", 11, C_MUTED, false);
+        repoUrl.setTypeface(Typeface.MONOSPACE);
+        LinearLayout.LayoutParams rulp = view.lp(MP, WC);
+        rulp.topMargin = view.dp(2);
+        repoTexts.addView(repoUrl, rulp);
+        openCard.addView(repoRow, view.lp(MP, WC));
+
+        LinearLayout openWrap = view.box(LinearLayout.VERTICAL);
+        openWrap.setPadding(view.dp(10), 0, view.dp(10), view.dp(10));
+        TextView openInfo = view.outlineButton("查看开源信息");
+        openInfo.setTextSize(13);
+        openInfo.setOnClickListener(v -> openGithub());
+        openWrap.addView(openInfo, view.lp(MP, view.dp(40)));
+        openCard.addView(openWrap, view.lp(MP, WC));
+        body.addView(openCard, view.lp(MP, WC));
 
         // ---- 设备 ----
         body.addView(drawerSection("设备"));
@@ -909,6 +971,23 @@ public class MainActivity extends Activity {
             try { checkForUpdate(source); }
             finally { updateBusy.set(false); }
         }).start();
+    }
+
+    private static final String REPO_URL = "https://github.com/li20100601/ShizukuAuto";
+
+    private void openGithub() {
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(REPO_URL));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        } catch (Exception e) {
+            try {
+                ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("GitHub", REPO_URL));
+                toast("已复制 GitHub 地址");
+            } catch (Exception ignored) {
+            }
+        }
     }
 
     private void copyVersionInfo() {
