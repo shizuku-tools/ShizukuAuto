@@ -1,0 +1,325 @@
+package com.dsh.shizukuauto;
+
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageInstaller;
+import android.content.pm.PackageManager;
+import android.content.pm.Signature;
+import android.os.Build;
+import android.util.Log;
+import org.json.JSONObject;
+import java.io.*;
+import java.net.HttpURLConnection;
+import java.net.URI;
+import java.net.URL;
+import java.security.MessageDigest;
+import java.util.Arrays;
+import java.util.Locale;
+
+/** 更新清单解析、下载、校验与安装。 */
+final class UpdateManager {
+    private static final String TAG = "ShizukuAutoUpdate";
+
+    interface Sink { void log(String msg); }
+
+    static final class Manifest {
+        int versionCode, patchVersion;
+        String versionName = "", apkUrl = "", sha256 = "", notes = "", source = "";
+        String patchUrl = "", patchSha256 = "";
+    }
+
+    /** 内置更新源：留空更新源输入框时默认走这里（主源 + 国内代理备用）。 */
+    static final String[] BUILTIN_SOURCES = {
+            "https://raw.githubusercontent.com/li20100601/ShizukuAuto/main/update.json",
+            "https://ghproxy.net/https://raw.githubusercontent.com/li20100601/ShizukuAuto/main/update.json",
+            "https://gh-proxy.com/https://raw.githubusercontent.com/li20100601/ShizukuAuto/main/update.json"
+    };
+
+    static String builtinSource() { return BUILTIN_SOURCES[0]; }
+
+    static boolean isBuiltin(String source) {
+        if (source == null) return true;
+        String s = source.trim();
+        if (s.isEmpty()) return true;
+        for (String b : BUILTIN_SOURCES) if (b.equals(s)) return true;
+        return false;
+    }
+
+    /** 生效的更新源：自定义地址 &gt; 本地文件 &gt; 内置源。 */
+    static String effectiveSource(Context ctx) {
+        String saved = ctx.getSharedPreferences("shizukuauto", Context.MODE_PRIVATE)
+                .getString("update_source", "");
+        if (saved != null && !saved.trim().isEmpty()) return saved.trim();
+        if (defaultManifestFile(ctx).exists()) return defaultSource(ctx);
+        return builtinSource();
+    }
+
+    private UpdateManager() {}
+
+    private static void log(Sink sink, String msg) {
+        Log.i(TAG, msg);
+        if (sink != null) sink.log(msg);
+    }
+
+    static File defaultManifestFile(Context ctx) {
+        File base = ctx.getExternalFilesDir(null);
+        return new File(new File(base == null ? ctx.getFilesDir() : base, "updates"), "update.json");
+    }
+
+    static String defaultSource(Context ctx) { return defaultManifestFile(ctx).getAbsolutePath(); }
+
+    private static PackageInfo self(Context ctx) throws Exception {
+        return ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0);
+    }
+
+    static int currentVersionCode(Context ctx) {
+        try { return self(ctx).versionCode; } catch (Exception e) { return -1; }
+    }
+
+    static String currentVersionName(Context ctx) {
+        try {
+            String n = self(ctx).versionName;
+            return n == null ? "" : n;
+        } catch (Exception e) { return ""; }
+    }
+
+    static String displayVersionCode(int code) {
+        if (code < 0) return String.valueOf(code);
+        StringBuilder sb = new StringBuilder();
+        for (char c : String.valueOf(code).toCharArray()) {
+            if (sb.length() > 0) sb.append('.');
+            sb.append(c);
+        }
+        return sb.toString();
+    }
+
+    static Manifest load(Context ctx, String source) throws Exception {
+        String src = source == null ? "" : source.trim();
+        if (src.isEmpty()) src = defaultSource(ctx);
+        if (src.startsWith("file://")) src = new File(URI.create(src)).getAbsolutePath();
+        String json = src.startsWith("http://") || src.startsWith("https://")
+                ? httpText(src, 1024 * 1024) : read(new FileInputStream(new File(src)), 1024 * 1024);
+        JSONObject o = new JSONObject(json);
+        Manifest m = new Manifest();
+        m.source = src;
+        m.versionCode = o.getInt("versionCode");
+        m.versionName = o.optString("versionName", "");
+        m.apkUrl = o.optString("apkUrl", "");
+        m.sha256 = o.optString("sha256", "");
+        m.notes = o.optString("notes", "");
+        m.patchUrl = o.optString("patchUrl", "");
+        m.patchSha256 = o.optString("patchSha256", "");
+        m.patchVersion = o.optInt("patchVersion", 0);
+        if (m.apkUrl.isEmpty() && m.patchUrl.isEmpty()) {
+            throw new Exception("update.json 缺少 apkUrl 和 patchUrl");
+        }
+        return m;
+    }
+
+    /** 用内置源时主备依次试；自定义地址不悄悄回退到内置源。 */
+    static Manifest loadAny(Context ctx, String source, Sink sink) throws Exception {
+        if (!isBuiltin(source)) return load(ctx, source);
+        Exception last = null;
+        for (int i = 0; i < BUILTIN_SOURCES.length; i++) {
+            try {
+                Manifest m = load(ctx, BUILTIN_SOURCES[i]);
+                if (i > 0) log(sink, "主源连不上，已切到备用源");
+                return m;
+            } catch (Exception e) {
+                last = e;
+                if (i + 1 < BUILTIN_SOURCES.length) log(sink, "内置源失败：" + e.getMessage());
+            }
+        }
+        throw new Exception("内置更新源连不上"
+                + (last == null ? "" : "：" + last.getMessage()));
+    }
+
+    private static HttpURLConnection openHttp(String url) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setConnectTimeout(15000);
+        c.setReadTimeout(30000);
+        c.setInstanceFollowRedirects(true);
+        c.setRequestProperty("User-Agent", "ShizukuAuto/1.5");
+        c.connect();
+        return c;
+    }
+
+    private static String httpText(String url, int max) throws Exception {
+        HttpURLConnection c = openHttp(url);
+        try (InputStream in = c.getInputStream()) {
+            if (c.getResponseCode() != 200) throw new Exception("HTTP " + c.getResponseCode());
+            return read(in, max);
+        } finally { c.disconnect(); }
+    }
+
+    private static String read(InputStream in, int max) throws Exception {
+        try (InputStream src = in) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = src.read(buf)) >= 0) {
+                out.write(buf, 0, n);
+                if (out.size() > max) throw new Exception("文件过大");
+            }
+            return new String(out.toByteArray(), "UTF-8");
+        }
+    }
+
+    private static String resolve(Manifest m, String url) throws Exception {
+        String u = url.trim();
+        if (u.startsWith("http://") || u.startsWith("https://")) return u;
+        if (u.startsWith("file://")) return new File(URI.create(u)).getAbsolutePath();
+        if (m.source.startsWith("http://") || m.source.startsWith("https://")) {
+            return new URL(new URL(m.source), u).toString();
+        }
+        File f = new File(u);
+        if (f.isAbsolute()) return f.getAbsolutePath();
+        File parent = new File(m.source).getParentFile();
+        return new File(parent == null ? new File(".") : parent, u).getAbsolutePath();
+    }
+
+    private static File download(Context ctx, Manifest m, String url, String name,
+                                 String expectSha, Sink sink) throws Exception {
+        String location = resolve(m, url);
+        File dir = new File(ctx.getCacheDir(), "updates");
+        if (!dir.exists() && !dir.mkdirs()) throw new Exception("无法创建更新缓存目录");
+        File dest = new File(dir, name);
+        if (dest.exists() && !dest.delete()) throw new Exception("无法删除旧更新文件");
+        HttpURLConnection conn = null;
+        try (InputStream in = location.startsWith("http://") || location.startsWith("https://")
+                ? (conn = openHttp(location)).getInputStream()
+                : new FileInputStream(new File(location))) {
+            if (conn != null && conn.getResponseCode() != 200) {
+                throw new Exception("下载 HTTP " + conn.getResponseCode());
+            }
+            try (OutputStream out = new FileOutputStream(dest)) {
+                byte[] buf = new byte[16384];
+                int n;
+                while ((n = in.read(buf)) >= 0) out.write(buf, 0, n);
+            }
+        } finally { if (conn != null) conn.disconnect(); }
+        if (expectSha != null && !expectSha.trim().isEmpty()) {
+            String got = sha256(dest);
+            if (!got.equalsIgnoreCase(expectSha.trim())) {
+                dest.delete();
+                throw new Exception("SHA-256 不匹配");
+            }
+            log(sink, "SHA-256 校验通过");
+        }
+        return dest;
+    }
+
+    static File downloadApk(Context ctx, Manifest m, Sink sink) throws Exception {
+        File f = download(ctx, m, m.apkUrl, "ShizukuAuto-update.apk", m.sha256, sink);
+        log(sink, "下载完成：" + f.length() + " 字节");
+        return f;
+    }
+
+    static File downloadPatch(Context ctx, Manifest m, Sink sink) throws Exception {
+        return download(ctx, m, m.patchUrl, "patch.json", m.patchSha256, sink);
+    }
+
+    private static String sha256(File f) throws Exception {
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        try (InputStream in = new FileInputStream(f)) {
+            byte[] buf = new byte[16384];
+            int n;
+            while ((n = in.read(buf)) >= 0) md.update(buf, 0, n);
+        }
+        char[] h = "0123456789abcdef".toCharArray();
+        byte[] d = md.digest();
+        char[] out = new char[d.length * 2];
+        for (int i = 0; i < d.length; i++) {
+            out[i * 2] = h[(d[i] >> 4) & 0xf];
+            out[i * 2 + 1] = h[d[i] & 0xf];
+        }
+        return new String(out);
+    }
+
+    private static String signerDigest(PackageInfo pi) throws Exception {
+        Signature[] sigs = null;
+        if (Build.VERSION.SDK_INT >= 28 && pi.signingInfo != null) {
+            sigs = pi.signingInfo.getApkContentsSigners();
+        }
+        if (sigs == null || sigs.length == 0) sigs = pi.signatures;
+        if (sigs == null || sigs.length == 0) return null;
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        String[] digests = new String[sigs.length];
+        for (int i = 0; i < sigs.length; i++) digests[i] = sha256Hex(md.digest(sigs[i].toByteArray()));
+        Arrays.sort(digests);
+        return String.join("|", digests);
+    }
+
+    private static String sha256Hex(byte[] d) {
+        char[] h = "0123456789abcdef".toCharArray();
+        char[] out = new char[d.length * 2];
+        for (int i = 0; i < d.length; i++) {
+            out[i * 2] = h[(d[i] >> 4) & 0xf];
+            out[i * 2 + 1] = h[d[i] & 0xf];
+        }
+        return new String(out);
+    }
+
+    static boolean verifySignature(Context ctx, File apk) throws Exception {
+        PackageManager pm = ctx.getPackageManager();
+        int flags = PackageManager.GET_SIGNATURES;
+        if (Build.VERSION.SDK_INT >= 28) flags |= PackageManager.GET_SIGNING_CERTIFICATES;
+        PackageInfo cur = pm.getPackageInfo(ctx.getPackageName(), flags);
+        PackageInfo upd = pm.getPackageArchiveInfo(apk.getAbsolutePath(), flags);
+        if (upd == null) throw new Exception("无法解析更新 APK");
+        if (upd.packageName != null && !ctx.getPackageName().equals(upd.packageName)) {
+            throw new Exception("更新 APK 包名不一致：" + upd.packageName);
+        }
+        String a = signerDigest(cur), b = signerDigest(upd);
+        if (a == null || b == null || !a.equals(b)) {
+            throw new Exception("更新 APK 签名与当前应用不一致");
+        }
+        return true;
+    }
+
+    static boolean installWithAdb(Context ctx, File apk, Sink sink) {
+        try {
+            if (!AutoStarter.portOpen(5555)) return false;
+            AutoStarter.runAdb(ctx, 8000, "connect", "127.0.0.1:5555");
+            AutoStarter.CmdResult st = AutoStarter.runAdb(ctx, 8000,
+                    "-s", "127.0.0.1:5555", "get-state");
+            if (!"device".equals(st.output.trim())) return false;
+            AutoStarter.CmdResult r = AutoStarter.runAdb(ctx, 180000,
+                    "install", "-r", apk.getAbsolutePath());
+            String out = r.output.toLowerCase(Locale.US);
+            log(sink, "ADB 安装结果：" + r.output.trim());
+            return out.contains("success") && !out.contains("failure");
+        } catch (Exception e) {
+            Log.e(TAG, "adb install failed", e);
+            return false;
+        }
+    }
+
+    static void installWithPackageInstaller(Context ctx, File apk, Sink sink) throws Exception {
+        PackageInstaller pi = ctx.getPackageManager().getPackageInstaller();
+        PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(
+                PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+        params.setSize(apk.length());
+        params.setAppPackageName(ctx.getPackageName());
+        int id = pi.createSession(params);
+        try (PackageInstaller.Session s = pi.openSession(id)) {
+            try (InputStream in = new FileInputStream(apk);
+                 OutputStream out = s.openWrite("base.apk", 0, apk.length())) {
+                byte[] buf = new byte[16384];
+                int n;
+                while ((n = in.read(buf)) >= 0) out.write(buf, 0, n);
+                s.fsync(out);
+            }
+        }
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= 31) flags |= PendingIntent.FLAG_MUTABLE;
+        PendingIntent sender = PendingIntent.getBroadcast(ctx, id,
+                new Intent(ctx, UpdateInstallReceiver.class), flags);
+        try (PackageInstaller.Session s = pi.openSession(id)) {
+            s.commit(sender.getIntentSender());
+        }
+        log(sink, "已提交系统安装器，按弹窗确认");
+    }
+}
