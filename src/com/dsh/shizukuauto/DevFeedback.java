@@ -6,18 +6,28 @@ import android.os.Build;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 
-/** 开发者专用：本机判定 + 拉取仓库里的适配反馈 Issue。 */
+/** 开发者专用：本机判定 + 拉取适配反馈（应用内直发 + GitHub Issue）。 */
 final class DevFeedback {
     // 仅开发者本人手机（HUAWEI FIN-AL60a，系统构建指纹）
     private static final String DEV_FINGERPRINT =
             "HUAWEI/FOA-AL60A/HWFOA-Q:12/HUAWEIFIN-AL60a/104.2.0.213C00:user/release-keys";
+    // 无需登录的匿名反馈通道（ntfy.sh 公开 topic，不对外展示）
+    private static final String NTFY_TOPIC = "shizukuauto-fb-a3f7c9d2e6b84f10";
 
     static final class Item {
         String title = "", body = "", url = "", state = "", created = "";
@@ -29,7 +39,86 @@ final class DevFeedback {
         return DEV_FINGERPRINT.equals(Build.FINGERPRINT);
     }
 
+    /** 应用内直接发送：POST 到 ntfy topic，无需用户登录。 */
+    static void send(String text) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL("https://ntfy.sh/" + NTFY_TOPIC)
+                .openConnection();
+        c.setConnectTimeout(10000);
+        c.setReadTimeout(15000);
+        c.setRequestMethod("POST");
+        c.setDoOutput(true);
+        c.setRequestProperty("User-Agent", "ShizukuAuto");
+        c.setRequestProperty("Content-Type", "text/plain; charset=utf-8");
+        byte[] data = text.getBytes(StandardCharsets.UTF_8);
+        c.setFixedLengthStreamingMode(data.length);
+        try (OutputStream out = c.getOutputStream()) {
+            out.write(data);
+        }
+        int code = c.getResponseCode();
+        c.disconnect();
+        if (code != 200) throw new Exception("ntfy HTTP " + code);
+    }
+
     static List<Item> fetch() throws Exception {
+        List<Item> out = new ArrayList<>();
+        String error = null;
+        try {
+            out.addAll(fetchNtfy());
+        } catch (Exception e) {
+            error = e.getMessage();
+        }
+        try {
+            out.addAll(fetchGithub());
+        } catch (Exception e) {
+            if (error == null) error = e.getMessage();
+        }
+        if (out.isEmpty() && error != null) throw new Exception(error);
+        return out;
+    }
+
+    private static List<Item> fetchNtfy() throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(
+                "https://ntfy.sh/" + NTFY_TOPIC + "/json?poll=1&since=all")
+                .openConnection();
+        c.setConnectTimeout(10000);
+        c.setReadTimeout(15000);
+        c.setRequestProperty("User-Agent", "ShizukuAuto");
+        List<Item> out = new ArrayList<>();
+        try {
+            int code = c.getResponseCode();
+            if (code != 200) throw new Exception("ntfy HTTP " + code);
+            SimpleDateFormat fmt = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US);
+            try (BufferedReader br = new BufferedReader(
+                    new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = br.readLine()) != null) {
+                    JSONObject o;
+                    try {
+                        o = new JSONObject(line);
+                    } catch (Exception ignored) {
+                        continue;
+                    }
+                    if (!"message".equals(o.optString("event"))) continue;
+                    String msg = o.optString("message", "");
+                    if (msg.trim().isEmpty()) continue;
+                    Item it = new Item();
+                    it.body = msg;
+                    it.title = titleFromInfo(msg);
+                    long time = o.optLong("time", 0);
+                    it.created = time > 0 ? fmt.format(new Date(time * 1000L)) : "";
+                    it.state = "应用内";
+                    it.url = "";
+                    out.add(it);
+                }
+            }
+        } finally {
+            c.disconnect();
+        }
+        Collections.reverse(out);
+        return out;
+    }
+
+    private static List<Item> fetchGithub() throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(
                 "https://api.github.com/repos/li20100601/ShizukuAuto/issues"
                         + "?state=all&per_page=50&sort=created&direction=desc")
@@ -69,11 +158,22 @@ final class DevFeedback {
         }
     }
 
+    private static String titleFromInfo(String body) {
+        for (String line : body.split("\n")) {
+            String t = line.trim();
+            if (t.startsWith("机型:")) {
+                String model = t.substring("机型:".length()).trim();
+                if (!model.isEmpty()) return "适配反馈：" + model;
+            }
+        }
+        return "适配反馈";
+    }
+
     private static String read(InputStream in) throws Exception {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         byte[] buf = new byte[8192];
         int n;
         while ((n = in.read(buf)) >= 0) out.write(buf, 0, n);
-        return new String(out.toByteArray(), "UTF-8");
+        return new String(out.toByteArray(), StandardCharsets.UTF_8);
     }
 }

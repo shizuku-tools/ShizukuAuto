@@ -1129,7 +1129,7 @@ public class MainActivity extends Activity {
         card.setClickable(true);
 
         card.addView(view.text("反馈适配", 18, C_INK, true), view.lp(MP, WC));
-        TextView sub = view.text("把下面的机型信息发给开发者，用于添加对应的漏洞模块。", 11, C_MUTED, false);
+        TextView sub = view.text("把下面的机型信息直接发给开发者，用于添加对应的漏洞模块。", 11, C_MUTED, false);
         sub.setLineSpacing(0, 1.3f);
         LinearLayout.LayoutParams slp = view.lp(MP, WC);
         slp.topMargin = view.dp(4);
@@ -1159,24 +1159,30 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams clp = view.lp(0, view.dp(42), 1f);
         btns.addView(copy, clp);
 
-        TextView issue = view.primaryButton("提交到 GitHub");
-        issue.setTextSize(13);
-        issue.setOnClickListener(v -> {
-            try {
-                String title = "适配反馈：" + Build.MANUFACTURER + " " + Build.MODEL;
-                String url = "https://github.com/li20100601/ShizukuAuto/issues/new?title="
-                        + Uri.encode(title) + "&body=" + Uri.encode(info);
-                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                hideAdaptFeedback();
-                startActivity(i);
-            } catch (Exception e) {
-                toast("打不开浏览器，请先复制信息");
-            }
+        final TextView send = view.primaryButton("直接发送");
+        send.setTextSize(13);
+        send.setOnClickListener(v -> {
+            send.setEnabled(false);
+            send.setText("正在发送…");
+            submit(() -> {
+                try {
+                    DevFeedback.send(info);
+                    ui.post(() -> {
+                        toast("已发送给开发者");
+                        hideAdaptFeedback();
+                    });
+                } catch (Exception e) {
+                    ui.post(() -> {
+                        send.setEnabled(true);
+                        send.setText("直接发送");
+                        toast("发送失败：" + e.getMessage() + "，可先复制信息");
+                    });
+                }
+            });
         });
         LinearLayout.LayoutParams ilp = view.lp(0, view.dp(42), 1f);
         ilp.leftMargin = view.dp(8);
-        btns.addView(issue, ilp);
+        btns.addView(send, ilp);
         LinearLayout.LayoutParams blp = view.lp(MP, WC);
         blp.topMargin = view.dp(12);
         card.addView(btns, blp);

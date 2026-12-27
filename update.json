@@ -1,7 +1,7 @@
 {
-  "versionCode": 230,
-  "versionName": "2.3.0",
-  "apkUrl": "https://gh-proxy.com/https://github.com/li20100601/ShizukuAuto/releases/download/v2.3.0/ShizukuAuto.apk",
-  "sha256": "a26c7c87bd51d0d635367ab0d2c0c1f3dd1c5a56d4274a53f643ae6f55bbbf88",
-  "notes": "开发者本机可见“用户适配反馈”页面，拉取 GitHub Issues 显示其他用户提交的机型信息"
+  "versionCode": 240,
+  "versionName": "2.4.0",
+  "apkUrl": "https://gh-proxy.com/https://github.com/li20100601/ShizukuAuto/releases/download/v2.4.0/ShizukuAuto.apk",
+  "sha256": "8d23c7a88aacb1331663ed263917bcaf8dc51dcbcbf32627efb69f6a56d6f499",
+  "notes": "反馈适配支持应用内直接发送（ntfy 匿名通道，无需登录）；开发者反馈页同时显示应用内与 GitHub 反馈"
 }
