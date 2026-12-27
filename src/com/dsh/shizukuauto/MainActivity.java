@@ -327,22 +327,37 @@ public class MainActivity extends Activity {
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setClickable(true);
         panel.setElevation(view.dp(16));
-        GradientDrawable frame = view.round(C_CARD, 0);
+        GradientDrawable frame = new GradientDrawable();
+        frame.setColor(C_CARD);
         frame.setStroke(Math.max(1, view.dp(1)), C_LINE);
+        float corner = view.dp(22);
+        frame.setCornerRadii(new float[]{0, 0, corner, corner, corner, corner, 0, 0});
         panel.setBackground(frame);
-        int width = Math.min(getResources().getDisplayMetrics().widthPixels * 4 / 5,
-                view.dp(340));
+        int width = Math.min(getResources().getDisplayMetrics().widthPixels * 86 / 100,
+                view.dp(346));
 
-        // 顶部色带：版本与当前补丁状态，和顶栏的强调色呼应。
+        // 顶部色带：标题、版本胶囊与一句定位。不再用橙色描边，强调色留给主操作。
         LinearLayout hero = view.box(LinearLayout.VERTICAL);
-        hero.setPadding(view.dp(20), view.dp(24), view.dp(20), view.dp(18));
-        GradientDrawable heroBg = view.round(C_PLATE_ON_BG, 0);
-        heroBg.setStroke(Math.max(1, view.dp(1)), C_ACCENT);
+        hero.setPadding(view.dp(20), view.dp(26), view.dp(20), view.dp(20));
+        GradientDrawable heroBg = new GradientDrawable();
+        heroBg.setColor(C_PLATE_ON_BG);
         hero.setBackground(heroBg);
 
-        TextView appName = view.text("Shizuku 激活", 22, C_INK, true);
+        LinearLayout titleRow = view.hbox();
+        titleRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView appName = view.text("Shizuku 激活", 24, C_INK, true);
         appName.setTypeface(Typeface.create("serif", Typeface.BOLD));
-        hero.addView(appName, view.lp(MP, WC));
+        titleRow.addView(appName, view.lp(0, WC, 1f));
+
+        drawerVersionView = view.text(UpdateManager.currentVersionName(this)
+                + " · " + UpdateManager.currentVersionCode(this), 11, C_PLATE_ON_SUB, true);
+        drawerVersionView.setTypeface(Typeface.MONOSPACE);
+        drawerVersionView.setPadding(view.dp(9), view.dp(4), view.dp(9), view.dp(4));
+        GradientDrawable versionPill = view.round(C_CARD, 20);
+        view.outlined(versionPill, C_LINE, 1);
+        drawerVersionView.setBackground(versionPill);
+        titleRow.addView(drawerVersionView, view.lp(WC, WC));
+        hero.addView(titleRow, view.lp(MP, WC));
         if (!reduce) {
             appName.setAlpha(0f);
             appName.setTranslationX(-view.dp(10));
@@ -351,29 +366,33 @@ public class MainActivity extends Activity {
                     .setInterpolator(new DecelerateInterpolator(1.6f)).start();
         }
 
-        drawerVersionView = view.text("v" + UpdateManager.currentVersionName(this)
-                + "  ·  版本码 " + UpdateManager.currentVersionCode(this), 12, C_PLATE_ON_SUB, true);
-        drawerVersionView.setTypeface(Typeface.MONOSPACE);
-        view.add(hero, drawerVersionView, 4);
+        LinearLayout subRow = view.hbox();
+        subRow.setGravity(Gravity.CENTER_VERTICAL);
+        View dot = new View(this);
+        dot.setBackground(view.round(C_ACCENT, 3));
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(view.dp(6), view.dp(6));
+        dlp.rightMargin = view.dp(8);
+        subRow.addView(dot, dlp);
+        subRow.addView(view.text("本机漏洞 · 无线调试 · USB 5555", 12, C_PLATE_ON_SUB, false),
+                view.lp(WC, WC));
+        LinearLayout.LayoutParams slp = view.lp(MP, WC);
+        slp.topMargin = view.dp(12);
+        hero.addView(subRow, slp);
 
-        TextView sub = view.text("本机漏洞 / 无线调试 / USB 5555", 12, C_PLATE_ON_SUB, false);
-        view.add(hero, sub, 10);
         panel.addView(hero, view.lp(MP, WC));
+        View heroLine = new View(this);
+        heroLine.setBackgroundColor(C_LINE);
+        panel.addView(heroLine, view.lp(MP, Math.max(1, view.dp(1))));
 
         // 内容区滚动，短屏也能看到全部条目。
         LinearLayout body = view.box(LinearLayout.VERTICAL);
-        body.setPadding(view.dp(14), view.dp(14), view.dp(14), view.dp(22));
+        body.setPadding(view.dp(16), view.dp(4), view.dp(16), view.dp(22));
 
         // ---- 更新 ----
-        body.addView(view.label("更新"));
-        LinearLayout updateCard = view.box(LinearLayout.VERTICAL);
-        GradientDrawable updateBg = view.round(C_SOFT, 14);
-        view.outlined(updateBg, C_LINE, 1);
-        updateCard.setBackground(updateBg);
-        updateCard.setPadding(view.dp(14), view.dp(12), view.dp(14), view.dp(12));
-        LinearLayout.LayoutParams uclp = view.lp(MP, WC);
-        uclp.topMargin = view.dp(8);
-        body.addView(updateCard, uclp);
+        body.addView(drawerSection("更新"));
+        LinearLayout updateCard = drawerCard();
+        updateCard.setPadding(view.dp(14), view.dp(12), view.dp(14), view.dp(14));
+        body.addView(updateCard, view.lp(MP, WC));
 
         LinearLayout updateHead = view.hbox();
         ImageView upIcon = new ImageView(this);
@@ -399,7 +418,7 @@ public class MainActivity extends Activity {
         drawerUpdateBar.setVisibility(View.GONE);
         view.add(updateCard, drawerUpdateBar, 8, 10);
 
-        drawerUpdateButton = view.primaryButton("检查更新");
+        drawerUpdateButton = view.primaryButton("立即检查");
         drawerUpdateButton.setTextSize(14);
         LinearLayout.LayoutParams ublp = view.lp(MP, view.dp(42));
         ublp.topMargin = view.dp(10);
@@ -408,80 +427,79 @@ public class MainActivity extends Activity {
         refreshDrawerUpdateState();
 
         // ---- 外观 ----
-        body.addView(view.label("外观"));
-        final LinearLayout themeGroup = view.box(LinearLayout.VERTICAL);
-        final String[] names = {"跟随系统", "浅色模式", "深色模式"};
-        final String[] subs = {"随系统切换", "始终浅色", "始终深色"};
-        final LinearLayout themeRows = view.box(LinearLayout.VERTICAL);
-        for (int i = 0; i < names.length; i++) {
-            final int m = i;
-            themeRows.addView(drawerRow(names[i], subs[i],
-                    themeMode == m ? "●" : "○", themeMode == m,
-                    v -> {
-                        hideDrawer();
-                        setThemeMode(m);
-                    }));
-        }
-        themeGroup.addView(themeRows, view.lp(MP, WC));
-        LinearLayout.LayoutParams tglp = view.lp(MP, WC);
-        tglp.topMargin = view.dp(8);
-        body.addView(themeGroup, tglp);
+        body.addView(drawerSection("外观"));
+        LinearLayout themeCard = drawerCard();
+        themeCard.setPadding(view.dp(8), view.dp(8), view.dp(8), view.dp(8));
+        Ui.Segmented modes = view.new Segmented(
+                new String[]{"跟随系统", "浅色模式", "深色模式"}, idx -> {
+                    hideDrawer();
+                    setThemeMode(idx);
+                });
+        modes.select(themeMode, false);
+        themeCard.addView(modes, view.lp(MP, WC));
+        body.addView(themeCard, view.lp(MP, WC));
 
         // ---- 快捷 ----
-        body.addView(view.label("快捷"));
-        LinearLayout quickGroup = view.box(LinearLayout.VERTICAL);
-        quickGroup.addView(drawerRow("打开 Shizuku", "查看服务状态/授权", "",
-                false, v -> {
+        body.addView(drawerSection("快捷"));
+        LinearLayout quickGroup = drawerCard();
+        quickGroup.setPadding(view.dp(2), view.dp(2), view.dp(2), view.dp(2));
+        quickGroup.addView(drawerQuickRow(R.drawable.ic_bolt, "打开 Shizuku",
+                "查看服务状态 / 授权", v -> {
                     hideDrawer();
                     openShizuku();
                 }));
-        quickGroup.addView(drawerRow("无线调试设置", "无线配对入口", "",
-                false, v -> {
+        quickGroup.addView(drawerSeparator(58));
+        quickGroup.addView(drawerQuickRow(R.drawable.ic_wifi, "无线调试设置",
+                "无线配对入口", v -> {
                     hideDrawer();
                     openWirelessDebugging();
                 }));
-        quickGroup.addView(drawerRow("复制版本信息", "版本号、机型、内核", "",
-                false, v -> {
+        quickGroup.addView(drawerSeparator(58));
+        quickGroup.addView(drawerQuickRow(R.drawable.ic_copy, "复制版本信息",
+                "版本号、机型、内核", v -> {
                     copyVersionInfo();
                     toast("已复制");
                 }));
-        LinearLayout.LayoutParams qglp = view.lp(MP, WC);
-        qglp.topMargin = view.dp(8);
-        body.addView(quickGroup, qglp);
+        body.addView(quickGroup, view.lp(MP, WC));
 
         // ---- 设备 ----
-        body.addView(view.label("设备"));
-        LinearLayout infoGroup = view.box(LinearLayout.VERTICAL);
-        infoGroup.addView(drawerInfo("型号", Build.MODEL));
-        infoGroup.addView(drawerInfo("系统", "Android " + Build.VERSION.RELEASE
-                + " (SDK " + Build.VERSION.SDK_INT + ")"));
-        infoGroup.addView(drawerInfo("内核", System.getProperty("os.version", "未知")));
-        infoGroup.addView(drawerInfo("架构", Build.SUPPORTED_ABIS.length > 0
-                ? Build.SUPPORTED_ABIS[0] : "未知"));
-        infoGroup.addView(drawerInfo("包名", getPackageName()));
-        int patch = PatchStore.appliedVersion(this);
-        infoGroup.addView(drawerInfo("补丁", patch > 0 ? "v" + patch : "无"));
-        infoGroup.addView(drawerInfo("签名", "debug"));
-        LinearLayout.LayoutParams iglp = view.lp(MP, WC);
-        iglp.topMargin = view.dp(8);
-        body.addView(infoGroup, iglp);
+        body.addView(drawerSection("设备"));
+        LinearLayout infoGroup = drawerCard();
+        infoGroup.setPadding(view.dp(2), view.dp(2), view.dp(2), view.dp(2));
+        String[][] infos = {
+                {"型号", Build.MODEL},
+                {"系统", "Android " + Build.VERSION.RELEASE
+                        + " (SDK " + Build.VERSION.SDK_INT + ")"},
+                {"内核", System.getProperty("os.version", "未知")},
+                {"架构", Build.SUPPORTED_ABIS.length > 0 ? Build.SUPPORTED_ABIS[0] : "未知"},
+                {"包名", getPackageName()},
+                {"补丁", PatchStore.appliedVersion(this) > 0
+                        ? "v" + PatchStore.appliedVersion(this) : "无"},
+                {"签名", "debug"}
+        };
+        for (int i = 0; i < infos.length; i++) {
+            if (i > 0) infoGroup.addView(drawerSeparator(12));
+            infoGroup.addView(drawerInfo(infos[i][0], infos[i][1]));
+        }
+        body.addView(infoGroup, view.lp(MP, WC));
 
         ScrollView scroller = new ScrollView(this);
         scroller.setVerticalScrollBarEnabled(false);
         scroller.setClipToPadding(false);
         scroller.setFillViewport(false);
         scroller.addView(body, new FrameLayout.LayoutParams(MP, WC));
+        if (!reduce) {
+            for (int i = 0; i < body.getChildCount(); i++) {
+                View ch = body.getChildAt(i);
+                ch.setAlpha(0f);
+                ch.setTranslationY(view.dp(10));
+                ch.animate().alpha(1f).translationY(0f)
+                        .setStartDelay(110L + i * 36L).setDuration(280L)
+                        .setInterpolator(new DecelerateInterpolator(1.6f)).start();
+            }
+        }
         panel.addView(scroller, view.lp(MP, 0, 1f));
 
-        // 底部一句备注，给抽屉收尾。
-        TextView foot = view.text("朝左滑或按返回键收起", 11, C_MUTED, false);
-        foot.setGravity(Gravity.CENTER);
-        int nav = 0;
-        int navId = getResources().getIdentifier("navigation_bar_height", "dimen", "android");
-        if (navId > 0) nav = getResources().getDimensionPixelSize(navId);
-        nav = Math.min(nav, view.dp(56));
-        foot.setPadding(0, view.dp(8), 0, view.dp(6) + nav);
-        panel.addView(foot, view.lp(MP, WC));
 
         overlay.setOnTouchListener((v, e) -> {
             if (reduce) return false;
@@ -517,38 +535,87 @@ public class MainActivity extends Activity {
         }
     }
 
-    private LinearLayout drawerRow(String title, String sub, String marker,
-                                   boolean active, View.OnClickListener click) {
+    private LinearLayout drawerSection(String title) {
         LinearLayout row = view.hbox();
-        row.setPadding(view.dp(12), view.dp(11), view.dp(12), view.dp(11));
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        TextView t = view.text(title, 12, C_TEXT2, true);
+        t.setLetterSpacing(0.14f);
+        row.addView(t, view.lp(WC, WC));
+        View line = new View(this);
+        line.setBackgroundColor(C_LINE);
+        LinearLayout.LayoutParams llp = view.lp(0, Math.max(1, view.dp(1)), 1f);
+        llp.leftMargin = view.dp(10);
+        row.addView(line, llp);
+        LinearLayout.LayoutParams rlp = view.lp(MP, WC);
+        rlp.topMargin = view.dp(20);
+        rlp.bottomMargin = view.dp(9);
+        row.setLayoutParams(rlp);
+        return row;
+    }
+
+    private LinearLayout drawerCard() {
+        LinearLayout c = view.box(LinearLayout.VERTICAL);
+        c.setBackground(view.outlined(view.round(C_CARD, 16), C_LINE, 1));
+        return c;
+    }
+
+    private View drawerSeparator(int leftDp) {
+        View v = new View(this);
+        v.setBackgroundColor(C_LINE);
+        LinearLayout.LayoutParams lp = view.lp(MP, Math.max(1, view.dp(1)));
+        lp.leftMargin = view.dp(leftDp);
+        lp.rightMargin = view.dp(12);
+        v.setLayoutParams(lp);
+        return v;
+    }
+
+    private LinearLayout drawerQuickRow(int iconRes, String title, String sub,
+                                        View.OnClickListener click) {
+        LinearLayout row = view.hbox();
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(view.dp(12), view.dp(10), view.dp(10), view.dp(10));
         GradientDrawable bg = view.round(0x00000000, 12);
         row.setBackground(bg);
         view.press(row, bg, 0x00000000, C_LINK_PRESS);
+
+        ImageView icon = new ImageView(this);
+        icon.setImageResource(iconRes);
+        icon.setColorFilter(C_ACCENT);
+        icon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        icon.setBackground(view.round(C_SEG, 10));
+        icon.setPadding(view.dp(8), view.dp(8), view.dp(8), view.dp(8));
+        row.addView(icon, new LinearLayout.LayoutParams(view.dp(34), view.dp(34)));
+
         LinearLayout texts = view.vbox();
-        texts.addView(view.text(title, 15, C_INK, true), view.lp(MP, WC));
+        LinearLayout.LayoutParams tlp = view.lp(0, WC, 1f);
+        tlp.leftMargin = view.dp(12);
+        row.addView(texts, tlp);
+        texts.addView(view.text(title, 14, C_INK, true), view.lp(MP, WC));
         TextView s = view.text(sub, 11, C_MUTED, false);
         LinearLayout.LayoutParams slp = view.lp(MP, WC);
         slp.topMargin = view.dp(2);
         texts.addView(s, slp);
-        row.addView(texts, view.lp(0, WC, 1f));
-        if (!marker.isEmpty()) {
-            row.addView(view.text(marker, 14, active ? C_ACCENT : C_MUTED, false),
-                    view.lp(WC, WC));
-        }
-        LinearLayout.LayoutParams rlp = view.lp(MP, WC);
-        rlp.topMargin = view.dp(4);
-        row.setLayoutParams(rlp);
+
+        ImageView chevron = new ImageView(this);
+        chevron.setImageResource(R.drawable.ic_chevron_right);
+        chevron.setColorFilter(C_MUTED);
+        row.addView(chevron, view.lp(view.dp(18), view.dp(18)));
+
         row.setOnClickListener(click);
         return row;
     }
 
     private LinearLayout drawerInfo(String key, String value) {
         LinearLayout row = view.hbox();
-        row.setPadding(view.dp(12), view.dp(7), view.dp(12), view.dp(7));
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(view.dp(14), view.dp(9), view.dp(14), view.dp(9));
         TextView k = view.text(key, 12, C_MUTED, false);
-        row.addView(k, view.lp(view.dp(58), WC));
+        row.addView(k, view.lp(view.dp(50), WC));
         TextView v = view.text(value, 11, C_TEXT2, false);
         v.setTypeface(Typeface.MONOSPACE);
+        v.setSingleLine(true);
+        v.setEllipsize(TextUtils.TruncateAt.END);
+        v.setGravity(Gravity.END);
         row.addView(v, view.lp(0, WC, 1f));
         return row;
     }

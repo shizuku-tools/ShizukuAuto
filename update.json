@@ -1,7 +1,7 @@
 {
-  "versionCode": 158,
-  "versionName": "1.5.8",
-  "apkUrl": "https://gh-proxy.com/https://github.com/li20100601/ShizukuAuto/releases/download/v1.5.8/ShizukuAuto.apk",
-  "sha256": "5da0103633f480e31877e0eab8a441cb4150157add9905d034d8ba51a600cdb7",
-  "notes": "更新卡片固定两行，连续点检查不再闪烁；点击防抖"
+  "versionCode": 159,
+  "versionName": "1.5.9",
+  "apkUrl": "https://gh-proxy.com/https://github.com/li20100601/ShizukuAuto/releases/download/v1.5.9/ShizukuAuto.apk",
+  "sha256": "cc802b5a7e2d8d63189acb2ebfce117716d3ba21d6ac6534ae28c8ee18b87306",
+  "notes": "抽屉重做：分组卡片、分段主题、图标快捷项、圆角面板；去掉底部提示文字"
 }
