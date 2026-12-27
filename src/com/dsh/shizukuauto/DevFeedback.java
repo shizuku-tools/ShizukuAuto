@@ -132,7 +132,7 @@ final class DevFeedback {
 
     private static List<Item> fetchGithub() throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(
-                "https://api.github.com/repos/li20100601/ShizukuAuto/issues"
+                "https://api.github.com/repos/shizuku-tools/ShizukuAuto/issues"
                         + "?state=all&per_page=50&sort=created&direction=desc")
                 .openConnection();
         c.setConnectTimeout(10000);

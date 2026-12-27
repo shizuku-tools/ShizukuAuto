@@ -728,7 +728,7 @@ public class MainActivity extends Activity {
         rt.leftMargin = view.dp(12);
         repoRow.addView(repoTexts, rt);
         repoTexts.addView(view.text("GitHub 仓库", 14, C_INK, true), view.lp(MP, WC));
-        TextView repoUrl = view.text("github.com/li20100601/ShizukuAuto", 11, C_MUTED, false);
+        TextView repoUrl = view.text("github.com/shizuku-tools/ShizukuAuto", 11, C_MUTED, false);
         repoUrl.setTypeface(Typeface.MONOSPACE);
         LinearLayout.LayoutParams rulp = view.lp(MP, WC);
         rulp.topMargin = view.dp(2);
@@ -1789,7 +1789,7 @@ public class MainActivity extends Activity {
                 .withEndAction(() -> content.removeView(overlay)).start();
     }
 
-    private static final String REPO_URL = "https://github.com/li20100601/ShizukuAuto";
+    private static final String REPO_URL = "https://github.com/shizuku-tools/ShizukuAuto";
 
     private void openGithub() {
         try {

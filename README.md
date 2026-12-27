@@ -4,11 +4,11 @@
 
 ## 仓库
 
-https://github.com/li20100601/ShizukuAuto （Releases 里放 APK，根目录 `update.json` 作为内置更新清单）
+https://github.com/shizuku-tools/ShizukuAuto （Releases 里放 APK，根目录 `update.json` 作为内置更新清单）
 
 ## APK
 
-`ShizukuAuto.apk`（arm64-v8a，minSdk 23 / targetSdk 28，v2.5.2，versionCode 252）。
+`ShizukuAuto.apk`（arm64-v8a，minSdk 23 / targetSdk 28，v2.5.3，versionCode 253）。
 
 ## 功能
 
@@ -18,7 +18,7 @@ https://github.com/li20100601/ShizukuAuto （Releases 里放 APK，根目录 `up
 - **自动拉起**：检测到 5555 已开但 Shizuku 未运行时，App 自动启动 server；后台 `BootService` 也在开机时尝试拉起。
 - **自动打开 Shizuku**：手动激活、自动拉起或开机自启成功后，会自动打开一次 Shizuku 主界面；可用 ADB shell 或直接 Intent 启动。
 - **信号格进度条**：42 段小格；运行时亮块扫过，成功时填满，失败时回到起点。
-- **小更新 / 大更新**：内置更新源 `https://raw.githubusercontent.com/li20100601/ShizukuAuto/main/update.json`（三个源并发拉取，谁先成功用谁；结果缓存 30 秒）。自定义更新源入口已去掉，只用内置源。清单里有更高的 `patchVersion` 就只下载 `patchUrl` 指向的 JSON 补丁，覆盖界面文案等键值，不重装 APK；没有补丁但 `versionCode` 更高时，才下载 APK、校验 SHA-256 与签名并走 ADB 或系统安装器。
+- **小更新 / 大更新**：内置更新源 `https://raw.githubusercontent.com/shizuku-tools/ShizukuAuto/main/update.json`（三个源并发拉取，谁先成功用谁；结果缓存 30 秒）。自定义更新源入口已去掉，只用内置源。清单里有更高的 `patchVersion` 就只下载 `patchUrl` 指向的 JSON 补丁，覆盖界面文案等键值，不重装 APK；没有补丁但 `versionCode` 更高时，才下载 APK、校验 SHA-256 与签名并走 ADB 或系统安装器。
 - **可折叠面板**：无线/USB 调试、快捷入口、待审调用、最近结果、接口说明、注意事项默认收起，标题右侧有「展开 / 收起」胶囊按钮，不记忆上次展开状态。
 - **底部标签栏**：整幅深色条，顶边橙色指示线随选中项滑动，图标与文字选中转橙；左右方向键可循环切换标签，支持系统“减弱动效”。切换标签时内容整体淡入并上移。
 - **日志页**（复制 / 清空）、快捷入口；首次 USB 调试授权会提示勾选“始终允许”。

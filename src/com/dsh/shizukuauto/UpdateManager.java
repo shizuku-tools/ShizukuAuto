@@ -34,9 +34,9 @@ final class UpdateManager {
 
     /** 内置更新源：留空更新源输入框时默认走这里（主源 + 国内代理备用）。 */
     static final String[] BUILTIN_SOURCES = {
-            "https://raw.githubusercontent.com/li20100601/ShizukuAuto/main/update.json",
-            "https://ghproxy.net/https://raw.githubusercontent.com/li20100601/ShizukuAuto/main/update.json",
-            "https://gh-proxy.com/https://raw.githubusercontent.com/li20100601/ShizukuAuto/main/update.json"
+            "https://raw.githubusercontent.com/shizuku-tools/ShizukuAuto/main/update.json",
+            "https://ghproxy.net/https://raw.githubusercontent.com/shizuku-tools/ShizukuAuto/main/update.json",
+            "https://gh-proxy.com/https://raw.githubusercontent.com/shizuku-tools/ShizukuAuto/main/update.json"
     };
 
     static String builtinSource() { return BUILTIN_SOURCES[0]; }

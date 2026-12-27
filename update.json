@@ -1,7 +1,7 @@
 {
-  "versionCode": 252,
-  "versionName": "2.5.2",
-  "apkUrl": "https://gh-proxy.com/https://github.com/li20100601/ShizukuAuto/releases/download/v2.5.2/ShizukuAuto.apk",
-  "sha256": "c52b98db41ef8edff374d033698a46d041aee9ecd99be1af5b4c6e9e901eabcf",
-  "notes": "反馈页动画柔化：淡入上移、标签横向切换、工具条平滑展开、列表柔和更新"
+  "versionCode": 253,
+  "versionName": "2.5.3",
+  "apkUrl": "https://gh-proxy.com/https://github.com/shizuku-tools/ShizukuAuto/releases/download/v2.5.3/ShizukuAuto.apk",
+  "sha256": "b9d712f7b55024fe4d3012dd97f1bd9aca09cbcb396028de53c93a19bb2b8cb8",
+  "notes": "仓库迁移到 shizuku-tools/ShizukuAuto，同步所有链接与更新源"
 }
