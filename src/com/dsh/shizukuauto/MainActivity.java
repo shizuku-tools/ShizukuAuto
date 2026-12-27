@@ -2039,7 +2039,6 @@ public class MainActivity extends Activity {
                 File patch = UpdateManager.downloadPatch(MainActivity.this, m, sink);
                 PatchStore.save(MainActivity.this, patch, m.patchVersion);
                 log("补丁已应用，无需重新安装");
-                setStatus("补丁已更新");
                 updateResult(true, "补丁 v" + m.patchVersion + " 已应用，界面即将刷新。");
                 ui.postDelayed(this::recreate, 700);
                 return;
@@ -2048,7 +2047,6 @@ public class MainActivity extends Activity {
             // 2) 没有新补丁，看 APK 版本。
             if (m.versionCode <= current || m.apkUrl.trim().isEmpty()) {
                 log("已是最新（当前 " + UpdateManager.currentVersionName(MainActivity.this) + "）");
-                setStatus("已是最新");
                 updateResult(false, "已是最新 v" + UpdateManager.currentVersionName(MainActivity.this)
                         + "（" + UpdateManager.currentVersionCode(MainActivity.this) + "）");
                 return;
@@ -2072,19 +2070,16 @@ public class MainActivity extends Activity {
             log("签名校验通过");
             if (UpdateManager.installWithAdb(MainActivity.this, apk, sink)) {
                 log("已交给 ADB 安装");
-                setStatus("正在更新…");
                 updateResult(true, "已交给 ADB 安装，App 即将重启。");
                 return;
             }
             log("ADB 装不了，改用系统安装器");
             updateStatus("已弹系统安装器，请确认安装");
             UpdateManager.installWithPackageInstaller(MainActivity.this, apk, sink);
-            setStatus("等系统确认");
             updateResult(false, "已弹系统安装器，请确认安装。");
         } catch (Exception e) {
             Log.e(TAG, "update failed", e);
             log("检查更新失败：" + e.getMessage());
-            setStatus("更新失败");
             updateResult(false, "检查失败：" + e.getMessage());
         }
     }
