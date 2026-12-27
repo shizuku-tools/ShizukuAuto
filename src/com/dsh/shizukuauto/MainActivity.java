@@ -297,7 +297,9 @@ public class MainActivity extends Activity {
     private TextView drawerVersionView;
     private TextView drawerUpdateState;
     private TextView drawerUpdateButton;
-    private EditText drawerSourceEt;
+    private SmoothProgressView drawerUpdateBar;
+    private volatile long updateDownloaded = -1;
+    private volatile long updateDownloadTotal = -1;
     private boolean drawerOpen = false;
     private volatile boolean checkingUpdate = false;
     private final java.util.concurrent.atomic.AtomicBoolean updateBusy =
@@ -390,31 +392,17 @@ public class MainActivity extends Activity {
         drawerUpdateState.setLineSpacing(0, 1.3f);
         view.add(updateCard, drawerUpdateState, 6);
 
-        drawerSourceEt = view.input("留空用内置更新源，或填 https://…/update.json", 500, false);
-        drawerSourceEt.setTextSize(12);
-        drawerSourceEt.setTypeface(Typeface.MONOSPACE);
-        drawerSourceEt.setText(getSharedPreferences("shizukuauto", MODE_PRIVATE)
-                .getString("update_source", ""));
-        LinearLayout.LayoutParams eslp = view.lp(MP, view.dp(42));
-        eslp.topMargin = view.dp(10);
-        updateCard.addView(drawerSourceEt, eslp);
+        drawerUpdateBar = new SmoothProgressView(this);
+        drawerUpdateBar.setColors(C_LINE, C_ACCENT);
+        drawerUpdateBar.setVisibility(View.GONE);
+        view.add(updateCard, drawerUpdateBar, 8, 10);
 
-        LinearLayout updateBtns = view.hbox();
         drawerUpdateButton = view.primaryButton("检查更新");
         drawerUpdateButton.setTextSize(14);
-        LinearLayout.LayoutParams ublp = view.lp(0, view.dp(42), 1f);
-        updateBtns.addView(drawerUpdateButton, ublp);
-        TextView saveSource = view.outlineButton("保存");
-        saveSource.setTextSize(14);
-        LinearLayout.LayoutParams sslp = view.lp(0, view.dp(42), 1f);
-        sslp.leftMargin = view.dp(8);
-        updateBtns.addView(saveSource, sslp);
-        LinearLayout.LayoutParams ubrlp = view.lp(MP, WC);
-        ubrlp.topMargin = view.dp(10);
-        updateCard.addView(updateBtns, ubrlp);
-
+        LinearLayout.LayoutParams ublp = view.lp(MP, view.dp(42));
+        ublp.topMargin = view.dp(10);
         drawerUpdateButton.setOnClickListener(v -> checkUpdateFromDrawer());
-        saveSource.setOnClickListener(v -> saveUpdateSource());
+        updateCard.addView(drawerUpdateButton, ublp);
         refreshDrawerUpdateState();
 
         // ---- 外观 ----
@@ -563,45 +551,55 @@ public class MainActivity extends Activity {
         return row;
     }
 
-    private void saveUpdateSource() {
-        if (drawerSourceEt == null) return;
-        String src = drawerSourceEt.getText().toString().trim();
-        getSharedPreferences("shizukuauto", MODE_PRIVATE)
-                .edit().putString("update_source", src).apply();
-        refreshDrawerUpdateState();
-        toast("更新源已保存");
+    private static String mb(long bytes) {
+        return String.format(java.util.Locale.US, "%.1f MB", bytes / 1048576.0);
+    }
+
+    private void applyDownloadProgress() {
+        if (drawerUpdateState == null) return;
+        long d = updateDownloaded, t = updateDownloadTotal;
+        if (t > 0) {
+            int pct = (int) Math.max(0, Math.min(100, d * 100 / t));
+            drawerUpdateState.setText("正在下载 " + pct + "% · " + mb(d) + " / " + mb(t));
+        } else if (d >= 0) {
+            drawerUpdateState.setText("正在下载 " + mb(d) + "…");
+        }
+        if (drawerUpdateBar != null) {
+            drawerUpdateBar.setVisibility(View.VISIBLE);
+            if (t > 0) {
+                drawerUpdateBar.setMoving(false);
+                drawerUpdateBar.setProgressImmediate((float) d / (float) t);
+            } else {
+                drawerUpdateBar.setMoving(true);
+            }
+        }
     }
 
     private void refreshDrawerUpdateState() {
         if (drawerUpdateState == null) return;
         if (checkingUpdate) {
-            drawerUpdateState.setText("正在检查…");
+            if (updateDownloadTotal > 0 || updateDownloaded >= 0) {
+                applyDownloadProgress();
+            } else {
+                drawerUpdateState.setText("正在检查…");
+                if (drawerUpdateBar != null) drawerUpdateBar.setVisibility(View.GONE);
+            }
             drawerUpdateButton.setEnabled(false);
             drawerUpdateButton.setAlpha(0.5f);
             return;
         }
+        if (drawerUpdateBar != null) {
+            drawerUpdateBar.setMoving(false);
+            drawerUpdateBar.setVisibility(View.GONE);
+        }
         drawerUpdateButton.setEnabled(true);
         drawerUpdateButton.setAlpha(1f);
         int patch = PatchStore.appliedVersion(this);
-        String src = getSharedPreferences("shizukuauto", MODE_PRIVATE)
-                .getString("update_source", "");
-        if (src == null) src = "";
-        src = src.trim();
         String kind;
-        if (src.startsWith("http://") || src.startsWith("https://")) {
-            try {
-                kind = "远程 " + new java.net.URL(src).getHost();
-            } catch (Exception e) {
-                kind = "远程地址";
-            }
-        } else if (!src.isEmpty()) {
-            kind = "本地文件";
-        } else {
-            try {
-                kind = "内置 " + new java.net.URL(UpdateManager.builtinSource()).getHost();
-            } catch (Exception e) {
-                kind = "内置更新源";
-            }
+        try {
+            kind = "内置 " + new java.net.URL(UpdateManager.builtinSource()).getHost();
+        } catch (Exception e) {
+            kind = "内置更新源";
         }
         String tail = patch > 0 ? "补丁 v" + patch : "整包更新";
         String text = "更新源：" + kind + " · " + tail;
@@ -631,13 +629,11 @@ public class MainActivity extends Activity {
             drawerUpdateState.setText("正在检查…");
             return;
         }
-        if (drawerSourceEt != null) {
-            String src = drawerSourceEt.getText().toString().trim();
-            getSharedPreferences("shizukuauto", MODE_PRIVATE)
-                    .edit().putString("update_source", src).apply();
-        }
         checkingUpdate = true;
+        updateDownloaded = -1;
+        updateDownloadTotal = -1;
         drawerUpdateState.setText("正在检查…");
+        if (drawerUpdateBar != null) drawerUpdateBar.setVisibility(View.GONE);
         drawerUpdateButton.setEnabled(false);
         drawerUpdateButton.setAlpha(0.5f);
         final String source = UpdateManager.effectiveSource(this);
@@ -1594,6 +1590,9 @@ public class MainActivity extends Activity {
     /** 启动时静默检查一次；抽屉里手动检查走同一个入口。 */
     private void autoCheckUpdate() {
         if (!updateBusy.compareAndSet(false, true)) return;
+        checkingUpdate = true;
+        updateDownloaded = -1;
+        updateDownloadTotal = -1;
         final String source = UpdateManager.effectiveSource(this);
         pool.execute((Runnable) () -> {
             try { checkForUpdate(source); }
@@ -1638,8 +1637,17 @@ public class MainActivity extends Activity {
             // 3) 大更新：下载 APK，校验签名再装。
             log("发现大更新：" + m.versionName + "（"
                     + UpdateManager.displayVersionCode(m.versionCode) + "）");
-            updateResult(false, "正在下载 v" + m.versionName + "…");
-            File apk = UpdateManager.downloadApk(MainActivity.this, m, sink);
+            updateDownloaded = -1;
+            updateDownloadTotal = -1;
+            updateStatus("正在下载 v" + m.versionName + "…");
+            File apk = UpdateManager.downloadApk(MainActivity.this, m, sink,
+                    (done, total) -> {
+                        updateDownloaded = done;
+                        updateDownloadTotal = total;
+                        ui.post(() -> {
+                            if (checkingUpdate) applyDownloadProgress();
+                        });
+                    });
             UpdateManager.verifySignature(MainActivity.this, apk);
             log("签名校验通过");
             if (UpdateManager.installWithAdb(MainActivity.this, apk, sink)) {
@@ -1649,9 +1657,10 @@ public class MainActivity extends Activity {
                 return;
             }
             log("ADB 装不了，改用系统安装器");
-            updateResult(false, "ADB 不可用，已弹系统安装器，请确认。");
+            updateStatus("已弹系统安装器，请确认安装");
             UpdateManager.installWithPackageInstaller(MainActivity.this, apk, sink);
             setStatus("等系统确认");
+            updateResult(false, "已弹系统安装器，请确认安装。");
         } catch (Exception e) {
             Log.e(TAG, "update failed", e);
             log("检查更新失败：" + e.getMessage());
@@ -1671,12 +1680,28 @@ public class MainActivity extends Activity {
         }
         ui.post(() -> {
             checkingUpdate = false;
+            updateDownloaded = -1;
+            updateDownloadTotal = -1;
+            if (drawerUpdateBar != null) {
+                drawerUpdateBar.setMoving(false);
+                drawerUpdateBar.setVisibility(View.GONE);
+            }
             refreshDrawerUpdateState();
             if (drawerUpdateButton != null) {
                 drawerUpdateButton.setEnabled(true);
                 drawerUpdateButton.setAlpha(1f);
             }
             if (ok) toast(text);
+        });
+    }
+
+    /** 过程文案（正在下载/等安装器等），不结束本次检查状态。 */
+    private void updateStatus(String text) {
+        ui.post(() -> {
+            if (drawerUpdateState != null) {
+                drawerUpdateState.setText(text);
+                drawerUpdateState.setTextColor(C_MUTED);
+            }
         });
     }
 

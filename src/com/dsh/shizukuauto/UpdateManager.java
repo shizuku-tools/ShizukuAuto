@@ -23,6 +23,7 @@ final class UpdateManager {
     private static final String TAG = "ShizukuAutoUpdate";
 
     interface Sink { void log(String msg); }
+    interface Progress { void onProgress(long done, long total); }
 
     static final class Manifest {
         int versionCode, patchVersion;
@@ -48,12 +49,8 @@ final class UpdateManager {
         return false;
     }
 
-    /** 生效的更新源：自定义地址 &gt; 本地文件 &gt; 内置源。 */
+    /** 只用内置更新源。 */
     static String effectiveSource(Context ctx) {
-        String saved = ctx.getSharedPreferences("shizukuauto", Context.MODE_PRIVATE)
-                .getString("update_source", "");
-        if (saved != null && !saved.trim().isEmpty()) return saved.trim();
-        if (defaultManifestFile(ctx).exists()) return defaultSource(ctx);
         return builtinSource();
     }
 
@@ -137,8 +134,10 @@ final class UpdateManager {
                 java.util.concurrent.Executors.newFixedThreadPool(BUILTIN_SOURCES.length);
         java.util.concurrent.CompletionService<Manifest> done =
                 new java.util.concurrent.ExecutorCompletionService<Manifest>(pool);
+        final long stamp = System.currentTimeMillis();
         for (final String u : BUILTIN_SOURCES) {
-            done.submit(() -> load(ctx, u));
+            final String fresh = u + (u.contains("?") ? "&" : "?") + "_=" + stamp;
+            done.submit(() -> load(ctx, fresh));
         }
         Exception last = null;
         long deadline = System.currentTimeMillis() + 7000L;
@@ -236,7 +235,7 @@ final class UpdateManager {
         return list;
     }
 
-    private static void fetchTo(String location, File dest) throws Exception {
+    private static void fetchTo(String location, File dest, Progress p) throws Exception {
         if (dest.exists() && !dest.delete()) throw new Exception("无法删除旧更新文件");
         HttpURLConnection conn = null;
         try (InputStream in = location.startsWith("http://") || location.startsWith("https://")
@@ -245,16 +244,30 @@ final class UpdateManager {
             if (conn != null && conn.getResponseCode() != 200) {
                 throw new Exception("下载 HTTP " + conn.getResponseCode());
             }
+            long total = conn != null ? conn.getContentLength() : dest.exists() ? dest.length() : -1;
+            long done = 0, lastReport = 0;
+            if (p != null) p.onProgress(0, total);
             try (OutputStream out = new FileOutputStream(dest)) {
                 byte[] buf = new byte[16384];
                 int n;
-                while ((n = in.read(buf)) >= 0) out.write(buf, 0, n);
+                while ((n = in.read(buf)) >= 0) {
+                    out.write(buf, 0, n);
+                    done += n;
+                    if (p != null) {
+                        long now = System.currentTimeMillis();
+                        if (now - lastReport >= 120L) {
+                            lastReport = now;
+                            p.onProgress(done, total);
+                        }
+                    }
+                }
             }
+            if (p != null) p.onProgress(done, total);
         } finally { if (conn != null) conn.disconnect(); }
     }
 
     private static File download(Context ctx, Manifest m, String url, String name,
-                                 String expectSha, Sink sink) throws Exception {
+                                 String expectSha, Sink sink, Progress p) throws Exception {
         String location = resolve(m, url);
         File dir = new File(ctx.getCacheDir(), "updates");
         if (!dir.exists() && !dir.mkdirs()) throw new Exception("无法创建更新缓存目录");
@@ -265,7 +278,8 @@ final class UpdateManager {
             for (String u : downloadCandidates(location)) {
                 try {
                     log(sink, "下载源：" + u);
-                    fetchTo(u, dest);
+                    if (p != null) p.onProgress(0, -1);
+                    fetchTo(u, dest, p);
                     ok = true;
                     break;
                 } catch (Exception e) {
@@ -274,7 +288,7 @@ final class UpdateManager {
                 }
             }
         } else {
-            fetchTo(location, dest);
+            fetchTo(location, dest, p);
             ok = true;
         }
         if (!ok) {
@@ -292,14 +306,14 @@ final class UpdateManager {
         return dest;
     }
 
-    static File downloadApk(Context ctx, Manifest m, Sink sink) throws Exception {
-        File f = download(ctx, m, m.apkUrl, "ShizukuAuto-update.apk", m.sha256, sink);
+    static File downloadApk(Context ctx, Manifest m, Sink sink, Progress p) throws Exception {
+        File f = download(ctx, m, m.apkUrl, "ShizukuAuto-update.apk", m.sha256, sink, p);
         log(sink, "下载完成：" + f.length() + " 字节");
         return f;
     }
 
     static File downloadPatch(Context ctx, Manifest m, Sink sink) throws Exception {
-        return download(ctx, m, m.patchUrl, "patch.json", m.patchSha256, sink);
+        return download(ctx, m, m.patchUrl, "patch.json", m.patchSha256, sink, null);
     }
 
     private static String sha256(File f) throws Exception {
