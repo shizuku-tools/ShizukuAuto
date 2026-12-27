@@ -139,6 +139,7 @@ public class MainActivity extends Activity {
     private int drawerWidth = 0;
     private boolean edgeCandidate = false;
     private boolean edgeDragging = false;
+    private boolean dragClosing = false;
     private float edgeStartX, edgeStartY;
     private boolean switchingTheme = false;
     private volatile boolean destroyed = false;
@@ -362,15 +363,17 @@ public class MainActivity extends Activity {
     private float drawerDownX = -1f;
     private float drawerDownY = -1f;
 
-    /** 左边缘右滑：抽屉跟手展开，松手按进度决定开合。 */
+    /** 主界面任意位置右滑开抽屉；抽屉打开后任意位置左滑跟手关闭。 */
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
         if (view != null) {
+            final int action = ev.getActionMasked();
             if (!drawerOpen) {
-                switch (ev.getActionMasked()) {
+                switch (action) {
                     case MotionEvent.ACTION_DOWN:
-                        edgeCandidate = ev.getX() <= view.dp(32);
+                        edgeCandidate = true;
                         edgeDragging = false;
+                        dragClosing = false;
                         edgeStartX = ev.getX();
                         edgeStartY = ev.getY();
                         break;
@@ -379,8 +382,10 @@ public class MainActivity extends Activity {
                             float dx = ev.getX() - edgeStartX;
                             float dy = Math.abs(ev.getY() - edgeStartY);
                             if (dx > view.dp(8) && dx > dy * 1.5f) {
+                                cancelChildGesture(ev);
                                 edgeCandidate = false;
                                 edgeDragging = true;
+                                dragClosing = false;
                                 showDrawer(true);
                                 updateDrawerDrag(dx);
                                 return true;
@@ -392,15 +397,43 @@ public class MainActivity extends Activity {
                         edgeCandidate = false;
                         break;
                 }
+            } else if (!edgeDragging) {
+                switch (action) {
+                    case MotionEvent.ACTION_DOWN:
+                        edgeCandidate = true;
+                        edgeStartX = ev.getX();
+                        edgeStartY = ev.getY();
+                        break;
+                    case MotionEvent.ACTION_MOVE:
+                        if (edgeCandidate) {
+                            float dx = ev.getX() - edgeStartX;
+                            float dy = Math.abs(ev.getY() - edgeStartY);
+                            if (dx < -view.dp(8) && -dx > dy * 1.5f) {
+                                cancelChildGesture(ev);
+                                edgeCandidate = false;
+                                edgeDragging = true;
+                                dragClosing = true;
+                                updateDrawerDragClose(dx);
+                                return true;
+                            }
+                        }
+                        break;
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        edgeCandidate = false;
+                        break;
+                }
             }
             if (edgeDragging) {
-                switch (ev.getActionMasked()) {
+                switch (action) {
                     case MotionEvent.ACTION_MOVE:
-                        updateDrawerDrag(ev.getX() - edgeStartX);
+                        float dx = ev.getX() - edgeStartX;
+                        if (dragClosing) updateDrawerDragClose(dx);
+                        else updateDrawerDrag(dx);
                         return true;
                     case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL:
-                        finishDrawerDrag(ev.getActionMasked() == MotionEvent.ACTION_UP);
+                        finishDrawerDrag(action == MotionEvent.ACTION_UP);
                         return true;
                     default:
                         break;
@@ -408,6 +441,16 @@ public class MainActivity extends Activity {
             }
         }
         return super.dispatchTouchEvent(ev);
+    }
+
+    private void cancelChildGesture(MotionEvent ev) {
+        try {
+            MotionEvent cancel = MotionEvent.obtain(ev);
+            cancel.setAction(MotionEvent.ACTION_CANCEL);
+            super.dispatchTouchEvent(cancel);
+            cancel.recycle();
+        } catch (Throwable ignored) {
+        }
     }
 
     private void updateDrawerDrag(float dx) {
@@ -418,13 +461,23 @@ public class MainActivity extends Activity {
         if (scrim != null) scrim.setAlpha(p);
     }
 
+    private void updateDrawerDragClose(float dx) {
+        if (drawerPanel == null || drawerRoot == null || drawerWidth <= 0) return;
+        float p = Math.max(0f, Math.min(1f, 1f + dx / (float) drawerWidth));
+        drawerPanel.setTranslationX(-drawerWidth + p * drawerWidth);
+        View scrim = drawerRoot.getChildAt(0);
+        if (scrim != null) scrim.setAlpha(p);
+    }
+
     private void finishDrawerDrag(boolean release) {
+        boolean closing = dragClosing;
         edgeDragging = false;
         edgeCandidate = false;
+        dragClosing = false;
         if (!drawerOpen || drawerPanel == null || drawerRoot == null || drawerWidth <= 0) return;
         float p = Math.max(0f, Math.min(1f,
                 (drawerPanel.getTranslationX() + drawerWidth) / (float) drawerWidth));
-        boolean open = release && p > 0.32f;
+        boolean open = closing ? (!release || p > 0.68f) : (release && p > 0.32f);
         if (!open) {
             hideDrawer();
             return;
