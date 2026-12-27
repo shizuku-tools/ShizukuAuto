@@ -2,5 +2,6 @@
   "versionCode": 152,
   "versionName": "1.5.2",
   "apkUrl": "https://github.com/li20100601/ShizukuAuto/releases/download/v1.5.2/ShizukuAuto.apk",
-  "notes": "侧边抽屉 + 远程更新源"
+  "sha256": "3717be3d09259c85b6b8eaaceebc998dff8ebe0a1c46bf0c7b03dc9a92c4265a",
+  "notes": "侧边抽屉 + 内置 GitHub 远程更新源"
 }
