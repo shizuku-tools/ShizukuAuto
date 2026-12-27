@@ -379,6 +379,9 @@ public class MainActivity extends Activity {
         updateHead.addView(upIcon, uilp);
         TextView upTitle = view.text("检查更新", 15, C_INK, true);
         updateHead.addView(upTitle, view.lp(0, WC, 1f));
+        updateHead.addView(view.text("点按检查", 11, C_MUTED, false), view.lp(WC, WC));
+        view.press(updateHead);
+        updateHead.setOnClickListener(v -> checkUpdateFromDrawer());
         updateCard.addView(updateHead, view.lp(MP, WC));
 
         drawerUpdateState = view.text("小更新只换补丁，大更新才重新装 APK。", 11, C_MUTED, false);
@@ -599,7 +602,25 @@ public class MainActivity extends Activity {
             }
         }
         String tail = patch > 0 ? "补丁 v" + patch : "未应用补丁";
-        drawerUpdateState.setText("更新源：" + kind + " · " + tail);
+        String text = "更新源：" + kind + " · " + tail;
+        SharedPreferences p = getSharedPreferences("shizukuauto", MODE_PRIVATE);
+        String last = p.getString("update_last_msg", "");
+        long at = p.getLong("update_last_time", 0);
+        boolean lastOk = p.getBoolean("update_last_ok", false);
+        if (last != null && !last.isEmpty()) {
+            String when = "";
+            if (at > 0) {
+                java.util.Calendar c = java.util.Calendar.getInstance();
+                c.setTimeInMillis(at);
+                when = String.format(" · %02d:%02d", c.get(java.util.Calendar.HOUR_OF_DAY),
+                        c.get(java.util.Calendar.MINUTE));
+            }
+            text = text + "\n上次检查：" + last + when;
+            drawerUpdateState.setTextColor(lastOk ? C_OK : C_MUTED);
+        } else {
+            drawerUpdateState.setTextColor(C_MUTED);
+        }
+        drawerUpdateState.setText(text);
     }
 
     private void checkUpdateFromDrawer() {
@@ -1629,14 +1650,18 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** 把检查结果写回抽屉（抽屉已关闭时忽略）。 */
+    /** 把检查结果写回抽屉，并记住上次结果（重开抽屉仍显示）。 */
     private void updateResult(boolean ok, String text) {
+        if (!text.startsWith("正在下载")) {
+            getSharedPreferences("shizukuauto", MODE_PRIVATE).edit()
+                    .putString("update_last_msg", text)
+                    .putBoolean("update_last_ok", ok)
+                    .putLong("update_last_time", System.currentTimeMillis())
+                    .apply();
+        }
         ui.post(() -> {
             checkingUpdate = false;
-            if (drawerUpdateState != null) {
-                drawerUpdateState.setText(text);
-                drawerUpdateState.setTextColor(ok ? C_OK : C_MUTED);
-            }
+            refreshDrawerUpdateState();
             if (drawerUpdateButton != null) {
                 drawerUpdateButton.setEnabled(true);
                 drawerUpdateButton.setAlpha(1f);
