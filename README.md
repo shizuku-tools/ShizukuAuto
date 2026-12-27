@@ -8,11 +8,11 @@ https://github.com/li20100601/ShizukuAuto （Releases 里放 APK，根目录 `up
 
 ## APK
 
-`ShizukuAuto.apk`（arm64-v8a，minSdk 23 / targetSdk 28，v2.1.1，versionCode 211）。
+`ShizukuAuto.apk`（arm64-v8a，minSdk 23 / targetSdk 28，v2.2.0，versionCode 220）。
 
 ## 功能
 
-- **通用激活**：激活页先探测内核、无线调试入口与可用漏洞模块。匹配内核时显示对应漏洞模块（当前 5.4.86 → DirtyWrap，CVE-2026-145930），无匹配模块时引导使用无线调试或 USB 5555。漏洞模块在 `ExploitModules` 注册表里按内核前缀匹配。
+- **通用激活**：激活页先探测内核、无线调试入口与可用漏洞模块。匹配内核时显示对应漏洞模块（当前 5.4.86 → DirtyWrap，CVE-2026-145930），无匹配模块时引导使用无线调试或 USB 5555。漏洞模块在 `ExploitModules` 注册表里按内核前缀匹配。没有无线调试入口且漏洞不可用时提供“反馈适配”：收集机型/内核/激活日志，可复制或直接提交 GitHub Issue。
 - **无线 / USB 调试**：配对并启动、仅启动、USB 5555；没有 `start.sh` 时自动用新版 Shizuku 的 `libshizuku.so --apk=...` 启动。
 - **状态识别**：打开 App / 回到 App 会自动检测 5555 与 `shizuku_server`，状态板显示“已激活 / 未激活 / 待授权”，激活后整块点亮为橙色描边；下方等宽读数显示 5555 端口与机型；点击状态可立即刷新。
 - **自动拉起**：检测到 5555 已开但 Shizuku 未运行时，App 自动启动 server；后台 `BootService` 也在开机时尝试拉起。

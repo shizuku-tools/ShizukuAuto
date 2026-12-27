@@ -144,6 +144,10 @@ public class MainActivity extends Activity {
     private float edgeStartX, edgeStartY;
     private android.view.VelocityTracker velocityTracker;
     private FrameLayout openSourceOverlay;
+    private FrameLayout adaptOverlay;
+    private TextView adaptBtn;
+    private String lastExploitOutput = "";
+    private String lastExploitError = "";
     private boolean switchingTheme = false;
     private volatile boolean destroyed = false;
 
@@ -369,7 +373,7 @@ public class MainActivity extends Activity {
     /** 主界面任意位置右滑开抽屉；抽屉打开后任意位置左滑跟手关闭。 */
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
-        if (view != null && openSourceOverlay == null) {
+        if (view != null && openSourceOverlay == null && adaptOverlay == null) {
             final int action = ev.getActionMasked();
             if (action == MotionEvent.ACTION_DOWN) {
                 if (velocityTracker == null) velocityTracker = android.view.VelocityTracker.obtain();
@@ -1061,6 +1065,138 @@ public class MainActivity extends Activity {
                 .withEndAction(() -> content.removeView(overlay)).start();
     }
 
+    private String buildAdaptInfo() {
+        StringBuilder sb = new StringBuilder();
+        sb.append("【ShizukuAuto 适配反馈】\n");
+        sb.append("应用版本: ").append(UpdateManager.currentVersionName(this))
+                .append(" (").append(UpdateManager.currentVersionCode(this)).append(")\n");
+        sb.append("机型: ").append(Build.MANUFACTURER).append(" ").append(Build.MODEL).append("\n");
+        sb.append("系统: Android ").append(Build.VERSION.RELEASE)
+                .append(", SDK ").append(Build.VERSION.SDK_INT).append("\n");
+        sb.append("安全补丁: ").append(Build.VERSION.SECURITY_PATCH).append("\n");
+        sb.append("内核: ").append(ExploitModules.kernelVersion()).append("\n");
+        sb.append("架构: ").append(Build.SUPPORTED_ABIS.length > 0 ? Build.SUPPORTED_ABIS[0] : "?")
+                .append("\n");
+        sb.append("指纹: ").append(Build.FINGERPRINT).append("\n");
+        sb.append("显示版本: ").append(Build.DISPLAY).append("\n");
+        sb.append("无线调试入口: ")
+                .append(ExploitModules.hasWirelessDebugging(this) ? "有" : "无").append("\n");
+        ExploitModules.Module m = ExploitModules.matchKernel();
+        sb.append("漏洞模块: ").append(m == null ? "未匹配" : m.name + " (" + m.kernelPrefix + ")")
+                .append("\n");
+        if (!lastExploitError.isEmpty()) {
+            sb.append("激活错误: ").append(lastExploitError).append("\n");
+        }
+        if (!lastExploitOutput.isEmpty()) {
+            String out = lastExploitOutput;
+            if (out.length() > 800) out = out.substring(0, 800) + "…";
+            sb.append("激活输出:\n").append(out).append("\n");
+        }
+        return sb.toString();
+    }
+
+    private void showAdaptFeedback() {
+        if (adaptOverlay != null) return;
+        final String info = buildAdaptInfo();
+        final FrameLayout overlay = new FrameLayout(this);
+        adaptOverlay = overlay;
+        overlay.setClickable(true);
+        View scrim = new View(this);
+        scrim.setBackgroundColor(0x99000000);
+        scrim.setOnClickListener(v -> hideAdaptFeedback());
+        overlay.addView(scrim, new FrameLayout.LayoutParams(MP, MP));
+
+        LinearLayout card = view.box(LinearLayout.VERTICAL);
+        card.setBackground(view.outlined(view.round(C_CARD, 20), C_LINE, 1));
+        card.setPadding(view.dp(18), view.dp(18), view.dp(18), view.dp(14));
+        card.setClickable(true);
+
+        card.addView(view.text("反馈适配", 18, C_INK, true), view.lp(MP, WC));
+        TextView sub = view.text("把下面的机型信息发给开发者，用于添加对应的漏洞模块。", 11, C_MUTED, false);
+        sub.setLineSpacing(0, 1.3f);
+        LinearLayout.LayoutParams slp = view.lp(MP, WC);
+        slp.topMargin = view.dp(4);
+        card.addView(sub, slp);
+
+        ScrollView sc = new ScrollView(this);
+        sc.setVerticalScrollBarEnabled(false);
+        TextView infoView = view.text(info, 11, C_TEXT2, false);
+        infoView.setTypeface(Typeface.MONOSPACE);
+        infoView.setLineSpacing(0, 1.2f);
+        sc.addView(infoView, new FrameLayout.LayoutParams(MP, WC));
+        LinearLayout.LayoutParams sclp = view.lp(MP, WC);
+        sclp.topMargin = view.dp(10);
+        card.addView(sc, sclp);
+
+        LinearLayout btns = view.hbox();
+        TextView copy = view.outlineButton("复制信息");
+        copy.setTextSize(13);
+        copy.setOnClickListener(v -> {
+            try {
+                ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("适配反馈", info));
+                toast("已复制机型信息");
+            } catch (Exception ignored) {
+            }
+        });
+        LinearLayout.LayoutParams clp = view.lp(0, view.dp(42), 1f);
+        btns.addView(copy, clp);
+
+        TextView issue = view.primaryButton("提交到 GitHub");
+        issue.setTextSize(13);
+        issue.setOnClickListener(v -> {
+            try {
+                String title = "适配反馈：" + Build.MANUFACTURER + " " + Build.MODEL;
+                String url = "https://github.com/li20100601/ShizukuAuto/issues/new?title="
+                        + Uri.encode(title) + "&body=" + Uri.encode(info);
+                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                hideAdaptFeedback();
+                startActivity(i);
+            } catch (Exception e) {
+                toast("打不开浏览器，请先复制信息");
+            }
+        });
+        LinearLayout.LayoutParams ilp = view.lp(0, view.dp(42), 1f);
+        ilp.leftMargin = view.dp(8);
+        btns.addView(issue, ilp);
+        LinearLayout.LayoutParams blp = view.lp(MP, WC);
+        blp.topMargin = view.dp(12);
+        card.addView(btns, blp);
+
+        TextView close = view.outlineButton("关闭");
+        close.setTextSize(13);
+        close.setOnClickListener(v -> hideAdaptFeedback());
+        LinearLayout.LayoutParams cl2 = view.lp(MP, view.dp(42));
+        cl2.topMargin = view.dp(10);
+        card.addView(close, cl2);
+
+        FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(MP, WC, Gravity.CENTER);
+        cardLp.leftMargin = view.dp(18);
+        cardLp.rightMargin = view.dp(18);
+        overlay.addView(card, cardLp);
+
+        ViewGroup content = findViewById(android.R.id.content);
+        content.addView(overlay, new FrameLayout.LayoutParams(MP, MP));
+        if (!reducedMotion()) {
+            overlay.setAlpha(0f);
+            overlay.animate().alpha(1f).setDuration(180L).start();
+        }
+    }
+
+    private void hideAdaptFeedback() {
+        if (adaptOverlay == null) return;
+        final FrameLayout overlay = adaptOverlay;
+        adaptOverlay = null;
+        ViewGroup content = findViewById(android.R.id.content);
+        if (reducedMotion()) {
+            content.removeView(overlay);
+            return;
+        }
+        overlay.animate().alpha(0f).setDuration(140L)
+                .withEndAction(() -> content.removeView(overlay)).start();
+    }
+
     private static final String REPO_URL = "https://github.com/li20100601/ShizukuAuto";
 
     private void openGithub() {
@@ -1222,7 +1358,7 @@ public class MainActivity extends Activity {
         view.add(vulnCard, vulnDesc, 10);
 
         exploitBtn = view.primaryButton(exploitModule != null ? "开始激活"
-                : (wireless ? "去无线调试" : "查看可用方式"));
+                : (wireless ? "去无线调试" : "反馈适配"));
         LinearLayout.LayoutParams vblp = view.lp(MP, view.dp(52));
         vblp.topMargin = view.dp(16);
         exploitBtn.setOnClickListener(v -> {
@@ -1230,18 +1366,29 @@ public class MainActivity extends Activity {
                 startExploitActivation(exploitModule);
                 return;
             }
-            if (wifiSec[0] != null && !wifiSec[0].expanded) wifiSec[0].toggle();
-            if (wireless) openWirelessDebugging();
-            else toast("没有可用的自动漏洞模块，请用 USB 5555 或手动启动 Shizuku");
+            if (wireless) {
+                if (wifiSec[0] != null && !wifiSec[0].expanded) wifiSec[0].toggle();
+                openWirelessDebugging();
+                return;
+            }
+            showAdaptFeedback();
         });
         vulnCard.addView(exploitBtn, vblp);
 
         TextView vulnHint = view.text(exploitModule != null
                         ? "第一次会弹 USB 调试授权，勾“始终允许”。"
                         : (wireless ? "无线调试入口在系统设置里，配对码以弹窗为准。"
-                        : "没有匹配的漏洞模块，请用 USB 5555。"),
+                        : "没有可用的激活方式。点“反馈适配”把机型信息发给开发者。"),
                 11, C_MUTED, false);
         view.add(vulnCard, vulnHint, 10);
+
+        adaptBtn = view.outlineButton("反馈适配");
+        adaptBtn.setTextSize(13);
+        adaptBtn.setOnClickListener(v -> showAdaptFeedback());
+        LinearLayout.LayoutParams ablp = view.lp(MP, view.dp(42));
+        ablp.topMargin = view.dp(10);
+        adaptBtn.setVisibility(!wireless && exploitModule != null ? View.VISIBLE : View.GONE);
+        vulnCard.addView(adaptBtn, ablp);
         col.addView(vulnCard);
 
         wifiSec[0] = new Ui.Section(view, "02", "无线 / USB 调试",
@@ -1955,7 +2102,9 @@ public class MainActivity extends Activity {
                 try {
                     AutoStarter.CmdResult er = AutoStarter.runBinary(MainActivity.this,
                             mod.binary, 300000);
-                    log("漏洞注入输出：\n" + er.output.trim());
+                    lastExploitOutput = er.output.trim();
+                    lastExploitError = "";
+                    log("漏洞注入输出：\n" + lastExploitOutput);
                     if (!AutoStarter.portOpen(5555)) {
                         for (int i = 0; i < 10 && !AutoStarter.portOpen(5555); i++) {
                             Thread.sleep(500);
@@ -1974,9 +2123,16 @@ public class MainActivity extends Activity {
                     openShizukuAfterActivation();
                 } catch (Exception e) {
                     setStatus("失败");
-                    log("失败：" + e.getMessage());
+                    lastExploitError = e.getMessage() == null ? "未知错误" : e.getMessage();
+                    log("失败：" + lastExploitError);
                     finishProgress(false);
                     Log.e(TAG, "exploit activation failed", e);
+                    if (!ExploitModules.hasWirelessDebugging(MainActivity.this)) {
+                        ui.post(() -> {
+                            if (adaptBtn != null) adaptBtn.setVisibility(View.VISIBLE);
+                            toast("激活失败，可点“反馈适配”发送机型信息");
+                        });
+                    }
                 } finally {
                     try {
                         runAdb(5000, "kill-server");
@@ -2418,6 +2574,10 @@ public class MainActivity extends Activity {
 
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (adaptOverlay != null && keyCode == KeyEvent.KEYCODE_BACK) {
+            hideAdaptFeedback();
+            return true;
+        }
         if (openSourceOverlay != null && keyCode == KeyEvent.KEYCODE_BACK) {
             hideOpenSourceInfo();
             return true;
