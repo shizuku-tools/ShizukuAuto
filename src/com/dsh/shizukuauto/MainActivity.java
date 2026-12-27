@@ -134,7 +134,7 @@ public class MainActivity extends Activity {
     private TextView silentInstallBtn;
     private volatile boolean silentBusy = false;
     private static final int REQ_PICK_APK = 7001;
-    private static Bitmap themeTransitionShot;
+    private static boolean pendingThemeFade = false;
     private ScrollView drawerScroller;
     private boolean switchingTheme = false;
     private volatile boolean destroyed = false;
@@ -254,7 +254,7 @@ public class MainActivity extends Activity {
         p.edit().putInt("theme_mode", mode).apply();
         switchingTheme = true;
         rememberDrawerForRecreate();
-        captureThemeTransition();
+        pendingThemeFade = true;
         ui.postDelayed(this::recreate, 170L);
     }
 
@@ -270,17 +270,6 @@ public class MainActivity extends Activity {
         ed.apply();
     }
 
-    private void captureThemeTransition() {
-        try {
-            if (root == null || root.getWidth() <= 0 || root.getHeight() <= 0) return;
-            Bitmap b = Bitmap.createBitmap(root.getWidth(), root.getHeight(),
-                    Bitmap.Config.ARGB_8888);
-            root.draw(new Canvas(b));
-            themeTransitionShot = b;
-        } catch (Throwable ignored) {
-        }
-    }
-
     private void restoreDrawerAfterTheme() {
         SharedPreferences p = getSharedPreferences("shizukuauto", MODE_PRIVATE);
         boolean restore = p.getBoolean("drawer_restore", false)
@@ -294,27 +283,18 @@ public class MainActivity extends Activity {
                 if (drawerScroller != null) drawerScroller.scrollTo(0, scroll);
             }, 20);
         }
-        playThemeTransition();
+        playThemeFade();
     }
 
-    /** 旧主题截图盖在上层淡出，切换时整个界面交叉渐变。 */
-    private void playThemeTransition() {
-        if (themeTransitionShot == null) return;
-        final Bitmap shot = themeTransitionShot;
-        themeTransitionShot = null;
+    /** 新主题整页从背景色淡入，避免旧截图叠加的重影。 */
+    private void playThemeFade() {
+        if (!pendingThemeFade) return;
+        pendingThemeFade = false;
         if (reducedMotion()) return;
-        try {
-            ImageView overlay = new ImageView(this);
-            overlay.setImageBitmap(shot);
-            overlay.setScaleType(ImageView.ScaleType.FIT_XY);
-            overlay.setClickable(false);
-            ViewGroup content = findViewById(android.R.id.content);
-            content.addView(overlay, new FrameLayout.LayoutParams(MP, MP));
-            overlay.animate().alpha(0f).setDuration(280L)
-                    .setInterpolator(new DecelerateInterpolator())
-                    .withEndAction(() -> content.removeView(overlay)).start();
-        } catch (Throwable ignored) {
-        }
+        View content = findViewById(android.R.id.content);
+        content.setAlpha(0f);
+        content.animate().alpha(1f).setDuration(220L)
+                .setInterpolator(new DecelerateInterpolator()).start();
     }
 
     /** 首次打开的主时刻：标题落下，卡片逐张上浮，状态板随后亮起。 */
@@ -409,24 +389,22 @@ public class MainActivity extends Activity {
         int width = Math.min(getResources().getDisplayMetrics().widthPixels * 86 / 100,
                 view.dp(346));
 
-        // 顶部色带：标题、版本胶囊与一句定位。不再用橙色描边，强调色留给主操作。
+        // 顶部统一到面板底色，标题收一点，不再是一块突兀的色带。
         LinearLayout hero = view.box(LinearLayout.VERTICAL);
-        hero.setPadding(view.dp(20), view.dp(26), view.dp(20), view.dp(20));
-        GradientDrawable heroBg = new GradientDrawable();
-        heroBg.setColor(C_PLATE_ON_BG);
-        hero.setBackground(heroBg);
+        hero.setPadding(view.dp(20), view.dp(22), view.dp(20), view.dp(16));
+        hero.setBackgroundColor(C_CARD);
 
         LinearLayout titleRow = view.hbox();
         titleRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextView appName = view.text("Shizuku 激活", 24, C_INK, true);
+        TextView appName = view.text("Shizuku 激活", 20, C_INK, true);
         appName.setTypeface(Typeface.create("serif", Typeface.BOLD));
         titleRow.addView(appName, view.lp(0, WC, 1f));
 
         drawerVersionView = view.text(UpdateManager.currentVersionName(this)
-                + " · " + UpdateManager.currentVersionCode(this), 11, C_PLATE_ON_SUB, true);
+                + " · " + UpdateManager.currentVersionCode(this), 11, C_TEXT2, true);
         drawerVersionView.setTypeface(Typeface.MONOSPACE);
         drawerVersionView.setPadding(view.dp(9), view.dp(4), view.dp(9), view.dp(4));
-        GradientDrawable versionPill = view.round(C_CARD, 20);
+        GradientDrawable versionPill = view.round(C_SOFT, 20);
         view.outlined(versionPill, C_LINE, 1);
         drawerVersionView.setBackground(versionPill);
         titleRow.addView(drawerVersionView, view.lp(WC, WC));
@@ -446,7 +424,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(view.dp(6), view.dp(6));
         dlp.rightMargin = view.dp(8);
         subRow.addView(dot, dlp);
-        subRow.addView(view.text("本机漏洞 · 无线调试 · USB 5555", 12, C_PLATE_ON_SUB, false),
+        subRow.addView(view.text("本机漏洞 · 无线调试 · USB 5555", 12, C_MUTED, false),
                 view.lp(WC, WC));
         LinearLayout.LayoutParams slp = view.lp(MP, WC);
         slp.topMargin = view.dp(12);
@@ -834,6 +812,7 @@ public class MainActivity extends Activity {
     private void setupWindow() {
         Window w = getWindow();
         w.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+        w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(C_BG));
         w.setStatusBarColor(C_BG);
         w.setNavigationBarColor(C_BG);
         int flags = 0;
@@ -2144,7 +2123,7 @@ public class MainActivity extends Activity {
         if (night != dark) {
             switchingTheme = true;
             rememberDrawerForRecreate();
-            captureThemeTransition();
+            pendingThemeFade = true;
             ui.postDelayed(this::recreate, 60L);
         }
     }

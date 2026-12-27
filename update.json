@@ -1,7 +1,7 @@
 {
-  "versionCode": 161,
-  "versionName": "1.6.1",
-  "apkUrl": "https://gh-proxy.com/https://github.com/li20100601/ShizukuAuto/releases/download/v1.6.1/ShizukuAuto.apk",
-  "sha256": "7f49b29234f44bd0a8806b958aae5ca7bb7c02e35137bc023144bb6aa03cac6d",
-  "notes": "修复切换浅深色时旧页面回调使用已关闭线程池导致的闪退"
+  "versionCode": 162,
+  "versionName": "1.6.2",
+  "apkUrl": "https://gh-proxy.com/https://github.com/li20100601/ShizukuAuto/releases/download/v1.6.2/ShizukuAuto.apk",
+  "sha256": "5cfa1a962b49a15e8b639215c3cdc436709b11482626605ad4e2c05ed07c296a",
+  "notes": "主题切换改为淡入，去掉重影；抽屉头部标题弱化、与面板同色"
 }
