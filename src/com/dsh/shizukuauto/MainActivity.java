@@ -164,6 +164,8 @@ public class MainActivity extends Activity {
     private boolean devSelectMode = false;
     private boolean devSelBarShown = false;
     private boolean devAnimateList = true;
+    private int devSwitchDx = 0;
+    private LinearLayout devCard;
     private final java.util.Set<String> devReadIds = new java.util.HashSet<>();
     private final java.util.Set<String> devDeletedIds = new java.util.HashSet<>();
     private final java.util.Set<String> devSelectedIds = new java.util.HashSet<>();
@@ -1273,6 +1275,7 @@ public class MainActivity extends Activity {
         devSelectMode = false;
         devSelBarShown = false;
         devAnimateList = true;
+        devSwitchDx = 0;
         devTab = 0;
         devAllItems = new ArrayList<>();
         devVisibleItems = new ArrayList<>();
@@ -1287,6 +1290,7 @@ public class MainActivity extends Activity {
         overlay.addView(scrim, new FrameLayout.LayoutParams(MP, MP));
 
         LinearLayout card = view.box(LinearLayout.VERTICAL);
+        devCard = card;
         card.setBackground(view.outlined(view.round(C_CARD, 20), C_LINE, 1));
         card.setPadding(view.dp(18), view.dp(18), view.dp(18), view.dp(14));
         card.setClickable(true);
@@ -1380,13 +1384,12 @@ public class MainActivity extends Activity {
         content.addView(overlay, new FrameLayout.LayoutParams(MP, MP));
         if (!reducedMotion()) {
             overlay.setAlpha(0f);
-            overlay.animate().alpha(1f).setDuration(180L).start();
-            card.setScaleX(0.97f);
-            card.setScaleY(0.97f);
-            card.setTranslationY(view.dp(14));
-            card.animate().scaleX(1f).scaleY(1f).translationY(0f)
-                    .setDuration(240L)
-                    .setInterpolator(new DecelerateInterpolator(1.5f))
+            overlay.animate().alpha(1f).setDuration(220L).start();
+            card.setTranslationY(view.dp(18));
+            card.setAlpha(0.88f);
+            card.animate().translationY(0f).alpha(1f)
+                    .setDuration(320L)
+                    .setInterpolator(new DecelerateInterpolator(1.8f))
                     .start();
         }
         updateDevSelectionUi();
@@ -1405,6 +1408,7 @@ public class MainActivity extends Activity {
                     devSelectedIds.clear();
                     devSelectMode = false;
                     devAnimateList = true;
+                    devSwitchDx = 0;
                     devResetScroll = true;
                     renderDevFeedback(devAllItems, null);
                 });
@@ -1435,10 +1439,12 @@ public class MainActivity extends Activity {
 
     private void switchDevTab(int idx) {
         if (devTab == idx) return;
+        int old = devTab;
         devTab = idx;
         devSelectMode = false;
         devSelectedIds.clear();
-        devAnimateList = true;
+        devAnimateList = false;
+        devSwitchDx = (idx > old ? 1 : -1) * view.dp(26);
         devResetScroll = true;
         renderDevFeedback(devAllItems, null);
     }
@@ -1615,39 +1621,53 @@ public class MainActivity extends Activity {
             devScroll.post(() -> devScroll.scrollTo(0, 0));
             devResetScroll = false;
         }
-        if (devAnimateList) {
+        if (devSwitchDx != 0) {
+            final int dx = devSwitchDx;
+            devSwitchDx = 0;
+            if (devList != null) {
+                if (reducedMotion()) {
+                    devList.setAlpha(1f);
+                    devList.setTranslationX(0f);
+                } else {
+                    devList.setAlpha(0f);
+                    devList.setTranslationX(dx);
+                    devList.animate().alpha(1f).translationX(0f)
+                            .setDuration(280L)
+                            .setInterpolator(new DecelerateInterpolator(1.8f))
+                            .start();
+                }
+            }
+        } else if (devAnimateList) {
             devAnimateList = false;
             if (!reducedMotion() && devList != null) {
                 devList.post(this::animateDevListIn);
             }
+        } else if (devList != null) {
+            devList.setAlpha(1f);
+            devList.setTranslationX(0f);
         }
     }
 
     private void animateDevSelBar() {
         if (devSelBar == null) return;
-        final LinearLayout bar = devSelBar;
         boolean show = devSelectMode;
         if (show == devSelBarShown) return;
         devSelBarShown = show;
-        bar.animate().cancel();
         if (reducedMotion()) {
-            bar.setVisibility(show ? View.VISIBLE : View.GONE);
-            bar.setAlpha(1f);
-            bar.setTranslationY(0f);
+            devSelBar.setVisibility(show ? View.VISIBLE : View.GONE);
+            devSelBar.setAlpha(1f);
+            devSelBar.setTranslationY(0f);
             return;
         }
-        if (show) {
-            bar.setVisibility(View.VISIBLE);
-            bar.setAlpha(0f);
-            bar.setTranslationY(-view.dp(10));
-            bar.animate().alpha(1f).translationY(0f).setDuration(190L)
-                    .setInterpolator(new DecelerateInterpolator()).start();
-        } else {
-            bar.animate().alpha(0f).translationY(-view.dp(10)).setDuration(140L)
-                    .withEndAction(() -> {
-                        if (bar == devSelBar && !devSelectMode) bar.setVisibility(View.GONE);
-                    }).start();
+        ViewGroup parent = devSelBar.getParent() instanceof ViewGroup
+                ? (ViewGroup) devSelBar.getParent() : null;
+        if (parent != null) {
+            AutoTransition tr = new AutoTransition();
+            tr.setDuration(220L);
+            tr.setInterpolator(new DecelerateInterpolator(1.6f));
+            TransitionManager.beginDelayedTransition(parent, tr);
         }
+        devSelBar.setVisibility(show ? View.VISIBLE : View.GONE);
     }
 
     private void animateDevListIn() {
@@ -1656,11 +1676,11 @@ public class MainActivity extends Activity {
         for (int i = 0; i < count; i++) {
             View child = devList.getChildAt(i);
             child.setAlpha(0f);
-            child.setTranslationY(view.dp(14));
+            child.setTranslationY(view.dp(10));
             child.animate().alpha(1f).translationY(0f)
-                    .setDuration(240L)
-                    .setStartDelay(Math.min(i, 10) * 24L)
-                    .setInterpolator(new DecelerateInterpolator())
+                    .setDuration(320L)
+                    .setStartDelay(Math.min(i, 8) * 20L)
+                    .setInterpolator(new DecelerateInterpolator(2f))
                     .start();
         }
     }
@@ -1697,8 +1717,10 @@ public class MainActivity extends Activity {
         renderDevFeedback(devAllItems, null);
         if (devScroll != null) devScroll.post(() -> devScroll.scrollTo(0, y));
         if (!reducedMotion() && devList != null) {
-            devList.setAlpha(0.55f);
-            devList.animate().alpha(1f).setDuration(170L).start();
+            devList.animate().cancel();
+            devList.setAlpha(0.72f);
+            devList.animate().alpha(1f).setDuration(210L)
+                    .setInterpolator(new DecelerateInterpolator(1.8f)).start();
         }
     }
 
@@ -1741,7 +1763,9 @@ public class MainActivity extends Activity {
     private void hideDevFeedback() {
         if (devOverlay == null) return;
         final FrameLayout overlay = devOverlay;
+        final LinearLayout card = devCard;
         devOverlay = null;
+        devCard = null;
         devScroll = null;
         devSelBar = null;
         devSelectAllBtn = null;
@@ -1756,7 +1780,12 @@ public class MainActivity extends Activity {
             content.removeView(overlay);
             return;
         }
-        overlay.animate().alpha(0f).setDuration(140L)
+        if (card != null) {
+            card.animate().alpha(0f).translationY(view.dp(10))
+                    .setDuration(150L)
+                    .setInterpolator(new DecelerateInterpolator(1.6f)).start();
+        }
+        overlay.animate().alpha(0f).setDuration(160L)
                 .withEndAction(() -> content.removeView(overlay)).start();
     }
 

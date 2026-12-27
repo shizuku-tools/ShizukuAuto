@@ -1,7 +1,7 @@
 {
-  "versionCode": 251,
-  "versionName": "2.5.1",
-  "apkUrl": "https://gh-proxy.com/https://github.com/li20100601/ShizukuAuto/releases/download/v2.5.1/ShizukuAuto.apk",
-  "sha256": "2acf3a998b63700767db4a8e5258f8079274ca195ffd9a5270d8fa71bb80f778",
-  "notes": "用户适配反馈页加入卡片入场、标签切换、列表交错入场与多选工具条动画"
+  "versionCode": 252,
+  "versionName": "2.5.2",
+  "apkUrl": "https://gh-proxy.com/https://github.com/li20100601/ShizukuAuto/releases/download/v2.5.2/ShizukuAuto.apk",
+  "sha256": "c52b98db41ef8edff374d033698a46d041aee9ecd99be1af5b4c6e9e901eabcf",
+  "notes": "反馈页动画柔化：淡入上移、标签横向切换、工具条平滑展开、列表柔和更新"
 }
