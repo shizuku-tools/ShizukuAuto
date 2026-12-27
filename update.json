@@ -1,7 +1,7 @@
 {
-  "versionCode": 152,
-  "versionName": "1.5.2",
-  "apkUrl": "https://github.com/li20100601/ShizukuAuto/releases/download/v1.5.2/ShizukuAuto.apk",
-  "sha256": "3717be3d09259c85b6b8eaaceebc998dff8ebe0a1c46bf0c7b03dc9a92c4265a",
-  "notes": "侧边抽屉 + 内置 GitHub 远程更新源"
+  "versionCode": 153,
+  "versionName": "1.5.3",
+  "apkUrl": "https://ghproxy.net/https://github.com/li20100601/ShizukuAuto/releases/download/v1.5.3/ShizukuAuto.apk",
+  "sha256": "a1e91a117ab2209d723322abb3c8bd7baafbfb3e9daa1c0fb1b76096f8772977",
+  "notes": "检查更新改为内置源并发 + 结果缓存，点击即回"
 }

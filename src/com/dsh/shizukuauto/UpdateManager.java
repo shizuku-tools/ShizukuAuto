@@ -28,6 +28,7 @@ final class UpdateManager {
         int versionCode, patchVersion;
         String versionName = "", apkUrl = "", sha256 = "", notes = "", source = "";
         String patchUrl = "", patchSha256 = "";
+        long at;
     }
 
     /** 内置更新源：留空更新源输入框时默认走这里（主源 + 国内代理备用）。 */
@@ -118,28 +119,64 @@ final class UpdateManager {
         return m;
     }
 
-    /** 用内置源时主备依次试；自定义地址不悄悄回退到内置源。 */
+    /** 30 秒内重复检查直接用上次结果；自动检查预热后，手动点检查基本秒回。 */
+    private static final long CACHE_MS = 30_000L;
+    private static volatile String lastGoodUrl;
+    private static volatile Manifest lastGood;
+
+    /** 内置源并行拉取，谁先成功用谁；整体最多等 7 秒。 */
     static Manifest loadAny(Context ctx, String source, Sink sink) throws Exception {
         if (!isBuiltin(source)) return load(ctx, source);
-        Exception last = null;
-        for (int i = 0; i < BUILTIN_SOURCES.length; i++) {
-            try {
-                Manifest m = load(ctx, BUILTIN_SOURCES[i]);
-                if (i > 0) log(sink, "主源连不上，已切到备用源");
-                return m;
-            } catch (Exception e) {
-                last = e;
-                if (i + 1 < BUILTIN_SOURCES.length) log(sink, "内置源失败：" + e.getMessage());
-            }
+        Manifest cache = lastGood;
+        if (cache != null && System.currentTimeMillis() - cache.at < CACHE_MS
+                && lastGoodUrl != null) {
+            log(sink, "使用刚检查过的结果");
+            return cache;
         }
-        throw new Exception("内置更新源连不上"
-                + (last == null ? "" : "：" + last.getMessage()));
+        java.util.concurrent.ExecutorService pool =
+                java.util.concurrent.Executors.newFixedThreadPool(BUILTIN_SOURCES.length);
+        java.util.concurrent.CompletionService<Manifest> done =
+                new java.util.concurrent.ExecutorCompletionService<Manifest>(pool);
+        for (final String u : BUILTIN_SOURCES) {
+            done.submit(() -> load(ctx, u));
+        }
+        Exception last = null;
+        long deadline = System.currentTimeMillis() + 7000L;
+        try {
+            for (int i = 0; i < BUILTIN_SOURCES.length; i++) {
+                long left = deadline - System.currentTimeMillis();
+                if (left <= 0) break;
+                java.util.concurrent.Future<Manifest> f =
+                        done.poll(left, java.util.concurrent.TimeUnit.MILLISECONDS);
+                if (f == null) break;
+                try {
+                    Manifest m = f.get();
+                    lastGoodUrl = m.source;
+                    m.at = System.currentTimeMillis();
+                    lastGood = m;
+                    log(sink, "更新源已连通");
+                    return m;
+                } catch (java.util.concurrent.ExecutionException e) {
+                    last = e.getCause() instanceof Exception
+                            ? (Exception) e.getCause() : new Exception(e.getCause());
+                }
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+        throw new Exception("内置更新源连不上，检查网络后重试"
+                + (last == null ? "" : "（" + last.getMessage() + "）"));
     }
 
     private static HttpURLConnection openHttp(String url) throws Exception {
+        return openHttp(url, 4000, 6000);
+    }
+
+    private static HttpURLConnection openHttp(String url, int connectMs, int readMs)
+            throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
-        c.setConnectTimeout(15000);
-        c.setReadTimeout(30000);
+        c.setConnectTimeout(connectMs);
+        c.setReadTimeout(readMs);
         c.setInstanceFollowRedirects(true);
         c.setRequestProperty("User-Agent", "ShizukuAuto/1.5");
         c.connect();
@@ -189,7 +226,7 @@ final class UpdateManager {
         if (dest.exists() && !dest.delete()) throw new Exception("无法删除旧更新文件");
         HttpURLConnection conn = null;
         try (InputStream in = location.startsWith("http://") || location.startsWith("https://")
-                ? (conn = openHttp(location)).getInputStream()
+                ? (conn = openHttp(location, 15000, 60000)).getInputStream()
                 : new FileInputStream(new File(location))) {
             if (conn != null && conn.getResponseCode() != 200) {
                 throw new Exception("下载 HTTP " + conn.getResponseCode());
