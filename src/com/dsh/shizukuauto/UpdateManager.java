@@ -217,12 +217,26 @@ final class UpdateManager {
         return new File(parent == null ? new File(".") : parent, u).getAbsolutePath();
     }
 
-    private static File download(Context ctx, Manifest m, String url, String name,
-                                 String expectSha, Sink sink) throws Exception {
-        String location = resolve(m, url);
-        File dir = new File(ctx.getCacheDir(), "updates");
-        if (!dir.exists() && !dir.mkdirs()) throw new Exception("无法创建更新缓存目录");
-        File dest = new File(dir, name);
+    /** 直连和两个代理互为备选，单个连接被掐断就换下一个。 */
+    private static java.util.List<String> downloadCandidates(String location) {
+        java.util.ArrayList<String> list = new java.util.ArrayList<>();
+        list.add(location);
+        String direct = location;
+        for (String p : new String[]{"https://ghproxy.net/", "https://gh-proxy.com/"}) {
+            if (direct.startsWith(p)) direct = direct.substring(p.length());
+        }
+        if (direct.startsWith("https://github.com/")
+                || direct.startsWith("https://raw.githubusercontent.com/")) {
+            for (String p : new String[]{"https://gh-proxy.com/", "https://ghproxy.net/"}) {
+                String u = p + direct;
+                if (!list.contains(u)) list.add(u);
+            }
+            if (!list.contains(direct)) list.add(direct);
+        }
+        return list;
+    }
+
+    private static void fetchTo(String location, File dest) throws Exception {
         if (dest.exists() && !dest.delete()) throw new Exception("无法删除旧更新文件");
         HttpURLConnection conn = null;
         try (InputStream in = location.startsWith("http://") || location.startsWith("https://")
@@ -237,6 +251,36 @@ final class UpdateManager {
                 while ((n = in.read(buf)) >= 0) out.write(buf, 0, n);
             }
         } finally { if (conn != null) conn.disconnect(); }
+    }
+
+    private static File download(Context ctx, Manifest m, String url, String name,
+                                 String expectSha, Sink sink) throws Exception {
+        String location = resolve(m, url);
+        File dir = new File(ctx.getCacheDir(), "updates");
+        if (!dir.exists() && !dir.mkdirs()) throw new Exception("无法创建更新缓存目录");
+        File dest = new File(dir, name);
+        Exception last = null;
+        boolean ok = false;
+        if (location.startsWith("http://") || location.startsWith("https://")) {
+            for (String u : downloadCandidates(location)) {
+                try {
+                    log(sink, "下载源：" + u);
+                    fetchTo(u, dest);
+                    ok = true;
+                    break;
+                } catch (Exception e) {
+                    last = e;
+                    log(sink, "下载失败，换源重试：" + e.getMessage());
+                }
+            }
+        } else {
+            fetchTo(location, dest);
+            ok = true;
+        }
+        if (!ok) {
+            String msg = last == null ? "连接中断" : last.getMessage();
+            throw new Exception("下载失败：" + (msg == null ? "连接中断" : msg));
+        }
         if (expectSha != null && !expectSha.trim().isEmpty()) {
             String got = sha256(dest);
             if (!got.equalsIgnoreCase(expectSha.trim())) {

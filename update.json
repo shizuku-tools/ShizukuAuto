@@ -1,7 +1,7 @@
 {
-  "versionCode": 155,
-  "versionName": "1.5.5",
-  "apkUrl": "https://ghproxy.net/https://github.com/li20100601/ShizukuAuto/releases/download/v1.5.5/ShizukuAuto.apk",
-  "sha256": "915fff02e6e72bfa96f6e57059262cc97dd863cc47b6d784d394fd2be0c29b15",
-  "notes": "补丁状态文案改为整包更新；点检查更新可直接安装"
+  "versionCode": 156,
+  "versionName": "1.5.6",
+  "apkUrl": "https://gh-proxy.com/https://github.com/li20100601/ShizukuAuto/releases/download/v1.5.6/ShizukuAuto.apk",
+  "sha256": "b69c994d50e5879668e3b8b0d61d90884a91007a4e35f9d5b9d24eb40638b84a",
+  "notes": "下载失败自动换源重试；防止自动/手动检查同时下载"
 }

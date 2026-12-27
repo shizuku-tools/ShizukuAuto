@@ -300,6 +300,8 @@ public class MainActivity extends Activity {
     private EditText drawerSourceEt;
     private boolean drawerOpen = false;
     private volatile boolean checkingUpdate = false;
+    private final java.util.concurrent.atomic.AtomicBoolean updateBusy =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
     private float drawerDownX = -1f;
     private float drawerDownY = -1f;
 
@@ -625,6 +627,10 @@ public class MainActivity extends Activity {
 
     private void checkUpdateFromDrawer() {
         if (drawerUpdateButton == null || checkingUpdate) return;
+        if (!updateBusy.compareAndSet(false, true)) {
+            drawerUpdateState.setText("正在检查…");
+            return;
+        }
         if (drawerSourceEt != null) {
             String src = drawerSourceEt.getText().toString().trim();
             getSharedPreferences("shizukuauto", MODE_PRIVATE)
@@ -636,8 +642,8 @@ public class MainActivity extends Activity {
         drawerUpdateButton.setAlpha(0.5f);
         final String source = UpdateManager.effectiveSource(this);
         new Thread(() -> {
-            checkForUpdate(source);
-            checkingUpdate = false;
+            try { checkForUpdate(source); }
+            finally { updateBusy.set(false); }
         }).start();
     }
 
@@ -1587,8 +1593,12 @@ public class MainActivity extends Activity {
 
     /** 启动时静默检查一次；抽屉里手动检查走同一个入口。 */
     private void autoCheckUpdate() {
+        if (!updateBusy.compareAndSet(false, true)) return;
         final String source = UpdateManager.effectiveSource(this);
-        pool.execute((Runnable) () -> checkForUpdate(source));
+        pool.execute((Runnable) () -> {
+            try { checkForUpdate(source); }
+            finally { updateBusy.set(false); }
+        });
     }
 
     /** 真正检查更新：小更新换补丁，大更新才重装 APK。 */
