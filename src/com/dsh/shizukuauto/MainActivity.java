@@ -16,6 +16,7 @@ import android.content.ClipboardManager;
 import android.widget.Toast;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
@@ -46,6 +47,7 @@ import android.view.animation.DecelerateInterpolator;
 import android.view.animation.OvershootInterpolator;
 import android.view.Window;
 import android.view.WindowManager;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -59,9 +61,11 @@ import java.io.InputStreamReader;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
+import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -149,6 +153,22 @@ public class MainActivity extends Activity {
     private LinearLayout devList;
     private MaxHeightScrollView devScroll;
     private TextView devStatus;
+    private LinearLayout devSelBar;
+    private TextView devSelectAllBtn;
+    private TextView devDeleteSelectedBtn;
+    private TextView devTabUnread;
+    private TextView devTabRead;
+    private int devTab = 0;
+    private int devUnreadCount = 0;
+    private int devReadCount = 0;
+    private boolean devSelectMode = false;
+    private final java.util.Set<String> devReadIds = new java.util.HashSet<>();
+    private final java.util.Set<String> devDeletedIds = new java.util.HashSet<>();
+    private final java.util.Set<String> devSelectedIds = new java.util.HashSet<>();
+    private java.util.List<DevFeedback.Item> devAllItems = new java.util.ArrayList<>();
+    private java.util.List<DevFeedback.Item> devVisibleItems = new java.util.ArrayList<>();
+    private boolean devResetScroll = true;
+    private static final String DEV_STATE_PREFS = "dev_feedback_state";
     private TextView adaptBtn;
     private String lastExploitOutput = "";
     private String lastExploitError = "";
@@ -1221,8 +1241,39 @@ public class MainActivity extends Activity {
                 .withEndAction(() -> content.removeView(overlay)).start();
     }
 
+    private void loadDevState() {
+        try {
+            SharedPreferences sp = getSharedPreferences(DEV_STATE_PREFS, MODE_PRIVATE);
+            devReadIds.clear();
+            devDeletedIds.clear();
+            Set<String> r = sp.getStringSet("read", null);
+            Set<String> d = sp.getStringSet("deleted", null);
+            if (r != null) devReadIds.addAll(r);
+            if (d != null) devDeletedIds.addAll(d);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void saveDevState() {
+        try {
+            getSharedPreferences(DEV_STATE_PREFS, MODE_PRIVATE).edit()
+                    .putStringSet("read", new HashSet<>(devReadIds))
+                    .putStringSet("deleted", new HashSet<>(devDeletedIds))
+                    .apply();
+        } catch (Exception ignored) {
+        }
+    }
+
     private void showDeveloperFeedback() {
         if (!DevFeedback.isDeveloper(this) || devOverlay != null) return;
+        loadDevState();
+        devSelectedIds.clear();
+        devSelectMode = false;
+        devTab = 0;
+        devAllItems = new ArrayList<>();
+        devVisibleItems = new ArrayList<>();
+        devResetScroll = true;
+
         final FrameLayout overlay = new FrameLayout(this);
         devOverlay = overlay;
         overlay.setClickable(true);
@@ -1247,8 +1298,46 @@ public class MainActivity extends Activity {
         stlp.topMargin = view.dp(10);
         card.addView(devStatus, stlp);
 
+        LinearLayout tabs = view.hbox();
+        devTabUnread = makeDevTab();
+        devTabUnread.setOnClickListener(v -> switchDevTab(0));
+        LinearLayout.LayoutParams tlp = view.lp(0, view.dp(38), 1f);
+        tabs.addView(devTabUnread, tlp);
+        devTabRead = makeDevTab();
+        devTabRead.setOnClickListener(v -> switchDevTab(1));
+        LinearLayout.LayoutParams trp = view.lp(0, view.dp(38), 1f);
+        trp.leftMargin = view.dp(8);
+        tabs.addView(devTabRead, trp);
+        LinearLayout.LayoutParams tabsLp = view.lp(MP, WC);
+        tabsLp.topMargin = view.dp(8);
+        card.addView(tabs, tabsLp);
+
+        LinearLayout selBar = view.hbox();
+        devSelBar = selBar;
+        devSelectAllBtn = view.outlineButton("全选");
+        devSelectAllBtn.setTextSize(12);
+        devSelectAllBtn.setOnClickListener(v -> toggleDevSelectAll());
+        LinearLayout.LayoutParams salp = view.lp(0, view.dp(38), 1f);
+        selBar.addView(devSelectAllBtn, salp);
+        devDeleteSelectedBtn = view.outlineButton("删除所选");
+        devDeleteSelectedBtn.setTextSize(12);
+        devDeleteSelectedBtn.setOnClickListener(v -> deleteDevSelected());
+        LinearLayout.LayoutParams dslp = view.lp(0, view.dp(38), 1f);
+        dslp.leftMargin = view.dp(8);
+        selBar.addView(devDeleteSelectedBtn, dslp);
+        TextView cancelSel = view.outlineButton("取消");
+        cancelSel.setTextSize(12);
+        cancelSel.setOnClickListener(v -> exitDevSelectMode());
+        LinearLayout.LayoutParams cslp = view.lp(0, view.dp(38), 0.8f);
+        cslp.leftMargin = view.dp(8);
+        selBar.addView(cancelSel, cslp);
+        selBar.setVisibility(View.GONE);
+        LinearLayout.LayoutParams sblp = view.lp(MP, WC);
+        sblp.topMargin = view.dp(8);
+        card.addView(selBar, sblp);
+
         int screenH = getResources().getDisplayMetrics().heightPixels;
-        int maxList = Math.min(view.dp(430), screenH - view.dp(280));
+        int maxList = Math.min(view.dp(390), screenH - view.dp(320));
         maxList = Math.max(view.dp(160), maxList);
         MaxHeightScrollView sc = new MaxHeightScrollView(this);
         devScroll = sc;
@@ -1289,20 +1378,179 @@ public class MainActivity extends Activity {
             overlay.setAlpha(0f);
             overlay.animate().alpha(1f).setDuration(180L).start();
         }
+        updateDevSelectionUi();
         loadDevFeedback();
     }
 
     private void loadDevFeedback() {
         if (devStatus != null) devStatus.setText("正在获取…");
         if (devList != null) devList.removeAllViews();
+        updateDevSelectionUi();
         submit(() -> {
             try {
                 final java.util.List<DevFeedback.Item> items = DevFeedback.fetch();
-                ui.post(() -> renderDevFeedback(items, null));
+                ui.post(() -> {
+                    devAllItems = new ArrayList<>(items);
+                    devSelectedIds.clear();
+                    devSelectMode = false;
+                    devResetScroll = true;
+                    renderDevFeedback(devAllItems, null);
+                });
             } catch (Exception e) {
                 ui.post(() -> renderDevFeedback(null, e.getMessage()));
             }
         });
+    }
+
+    private TextView makeDevTab() {
+        TextView t = view.text("", 12, C_TEXT2, true);
+        t.setGravity(Gravity.CENTER);
+        t.setClickable(true);
+        t.setFocusable(true);
+        return t;
+    }
+
+    private void updateDevTabUi() {
+        if (devTabUnread == null || devTabRead == null) return;
+        devTabUnread.setText("未读 " + devUnreadCount);
+        devTabRead.setText("已读 " + devReadCount);
+        devTabUnread.setBackground(view.round(devTab == 0 ? C_ACCENT : C_SOFT, 16));
+        devTabRead.setBackground(view.round(devTab == 1 ? C_ACCENT : C_SOFT, 16));
+        devTabUnread.setTextColor(devTab == 0 ? C_BG : C_TEXT2);
+        devTabRead.setTextColor(devTab == 1 ? C_BG : C_TEXT2);
+    }
+
+    private void switchDevTab(int idx) {
+        if (devTab == idx) return;
+        devTab = idx;
+        devSelectMode = false;
+        devSelectedIds.clear();
+        devResetScroll = true;
+        renderDevFeedback(devAllItems, null);
+    }
+
+    private void addDevGroupHeader(String label, int count) {
+        LinearLayout row = view.hbox();
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(view.dp(4), view.dp(12), view.dp(4), view.dp(4));
+        row.addView(view.text(label, 12, C_TEXT2, true), view.lp(WC, WC));
+        TextView c = view.text("  " + count, 12, C_ACCENT, true);
+        c.setTypeface(Typeface.MONOSPACE);
+        row.addView(c, view.lp(WC, WC));
+        View line = new View(this);
+        line.setBackgroundColor(C_LINE);
+        LinearLayout.LayoutParams llp = view.lp(0, Math.max(1, view.dp(1)), 1f);
+        llp.leftMargin = view.dp(10);
+        row.addView(line, llp);
+        devList.addView(row, view.lp(MP, WC));
+    }
+
+    private void addDevEmptyHint(String text) {
+        TextView tv = view.text(text, 11, C_MUTED, false);
+        tv.setPadding(view.dp(4), view.dp(10), view.dp(4), view.dp(10));
+        devList.addView(tv, view.lp(MP, WC));
+    }
+
+    private void addDevItemRow(final DevFeedback.Item it, boolean isRead) {
+        final LinearLayout row = view.box(LinearLayout.VERTICAL);
+        row.setPadding(view.dp(4), view.dp(10), view.dp(4), view.dp(10));
+        final String meta = it.state + " · " + it.created.replace("T", " ").replace("Z", "");
+        final String fullText = it.title + "\n" + meta + "\n\n"
+                + (it.body == null ? "" : it.body.trim());
+
+        LinearLayout titleRow = view.hbox();
+        titleRow.setGravity(Gravity.CENTER_VERTICAL);
+        final boolean selected = devSelectedIds.contains(it.id);
+        CheckBox cb = new CheckBox(this);
+        cb.setButtonTintList(ColorStateList.valueOf(C_ACCENT));
+        cb.setPadding(0, 0, 0, 0);
+        cb.setMinimumWidth(0);
+        cb.setMinimumHeight(0);
+        cb.setChecked(selected);
+        cb.setClickable(false);
+        cb.setFocusable(false);
+        cb.setVisibility(devSelectMode ? View.VISIBLE : View.GONE);
+        titleRow.addView(cb, new LinearLayout.LayoutParams(view.dp(38), view.dp(38)));
+        titleRow.addView(view.text(it.title, 13, C_INK, true), view.lp(0, WC, 1f));
+
+        TextView copyBtn = makeDevMiniButton("复制", C_ACCENT);
+        copyBtn.setOnClickListener(v -> {
+            try {
+                ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("适配反馈", fullText));
+                toast("已复制这条反馈");
+            } catch (Exception ignored) {
+            }
+        });
+        titleRow.addView(copyBtn);
+        row.addView(titleRow, view.lp(MP, WC));
+
+        LinearLayout metaRow = view.hbox();
+        metaRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView metaView = view.text(meta, 10, C_MUTED, false);
+        metaView.setTypeface(Typeface.MONOSPACE);
+        metaRow.addView(metaView, view.lp(0, WC, 1f));
+        TextView readBtn = makeDevMiniButton(isRead ? "标为未读" : "标为已读", C_ACCENT);
+        readBtn.setOnClickListener(v -> toggleDevRead(it));
+        metaRow.addView(readBtn);
+        TextView delBtn = makeDevMiniButton("删除", 0xFFE06458);
+        delBtn.setOnClickListener(v -> deleteDevItem(it));
+        LinearLayout.LayoutParams dlp = view.lp(WC, WC);
+        dlp.leftMargin = view.dp(6);
+        metaRow.addView(delBtn, dlp);
+        LinearLayout.LayoutParams mlp = view.lp(MP, WC);
+        mlp.topMargin = view.dp(2);
+        row.addView(metaRow, mlp);
+
+        String body = it.body == null ? "" : it.body.trim();
+        if (body.length() > 1500) body = body.substring(0, 1500) + "…";
+        TextView bodyView = view.text(body, 11, C_TEXT2, false);
+        bodyView.setTypeface(Typeface.MONOSPACE);
+        bodyView.setLineSpacing(0, 1.2f);
+        LinearLayout.LayoutParams blp = view.lp(MP, WC);
+        blp.topMargin = view.dp(4);
+        row.addView(bodyView, blp);
+
+        if (devSelectMode && selected) {
+            row.setBackground(view.round(C_SOFT, 12));
+        }
+        view.press(row);
+        row.setOnClickListener(v -> {
+            if (devSelectMode) {
+                if (devSelectedIds.contains(it.id)) devSelectedIds.remove(it.id);
+                else devSelectedIds.add(it.id);
+                if (devSelectedIds.isEmpty()) devSelectMode = false;
+                rerenderDevListKeepScroll();
+                return;
+            }
+            if (it.url != null && !it.url.isEmpty()) {
+                try {
+                    Intent i2 = new Intent(Intent.ACTION_VIEW, Uri.parse(it.url));
+                    i2.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(i2);
+                } catch (Exception ignored) {
+                }
+            }
+        });
+        row.setOnLongClickListener(v -> {
+            if (!devSelectMode) {
+                devSelectMode = true;
+                devSelectedIds.clear();
+            }
+            devSelectedIds.add(it.id);
+            rerenderDevListKeepScroll();
+            return true;
+        });
+        devList.addView(row, view.lp(MP, WC));
+    }
+
+    private TextView makeDevMiniButton(String label, int color) {
+        TextView b = view.text(label, 11, color, true);
+        b.setGravity(Gravity.CENTER);
+        b.setBackground(view.outlined(view.round(C_SOFT, 14), C_LINE, 1));
+        b.setPadding(view.dp(12), view.dp(6), view.dp(12), view.dp(6));
+        b.setClickable(true);
+        return b;
     }
 
     private void renderDevFeedback(java.util.List<DevFeedback.Item> items, String err) {
@@ -1310,69 +1558,119 @@ public class MainActivity extends Activity {
         devList.removeAllViews();
         if (err != null) {
             devStatus.setText("获取失败：" + (err == null ? "未知错误" : err));
+            updateDevSelectionUi();
             return;
         }
-        if (items == null || items.isEmpty()) {
-            devStatus.setText("还没有用户提交适配反馈");
-            return;
-        }
-        devStatus.setText("共 " + items.size() + " 条 · 上下滑动查看");
+        if (items == null) items = devAllItems;
+        java.util.List<DevFeedback.Item> unread = new ArrayList<>();
+        java.util.List<DevFeedback.Item> read = new ArrayList<>();
         for (int i = 0; i < items.size(); i++) {
-            if (i > 0) devList.addView(drawerSeparator(0));
-            final DevFeedback.Item it = items.get(i);
-            LinearLayout row = view.box(LinearLayout.VERTICAL);
-            row.setPadding(view.dp(4), view.dp(10), view.dp(4), view.dp(10));
-            String meta = it.state + " · " + it.created.replace("T", " ").replace("Z", "");
-            final String fullText = it.title + "\n" + meta + "\n\n"
-                    + (it.body == null ? "" : it.body.trim());
+            DevFeedback.Item it = items.get(i);
+            if (it.id == null || it.id.isEmpty()) it.id = "x:" + it.title + i;
+            if (devDeletedIds.contains(it.id)) continue;
+            if (devReadIds.contains(it.id)) read.add(it);
+            else unread.add(it);
+        }
 
-            LinearLayout titleRow = view.hbox();
-            titleRow.setGravity(Gravity.CENTER_VERTICAL);
-            titleRow.addView(view.text(it.title, 13, C_INK, true), view.lp(0, WC, 1f));
-            TextView copyBtn = view.text("复制", 11, C_ACCENT, true);
-            copyBtn.setGravity(Gravity.CENTER);
-            copyBtn.setBackground(view.outlined(view.round(C_SOFT, 14), C_LINE, 1));
-            copyBtn.setPadding(view.dp(12), view.dp(6), view.dp(12), view.dp(6));
-            copyBtn.setOnClickListener(v -> {
-                try {
-                    ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-                    if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("适配反馈", fullText));
-                    toast("已复制这条反馈");
-                } catch (Exception ignored) {
+        int total = unread.size() + read.size();
+        List<DevFeedback.Item> activeGroup = devTab == 0 ? unread : read;
+        devVisibleItems = new ArrayList<>(activeGroup);
+        Set<String> keep2 = new HashSet<>();
+        for (DevFeedback.Item it : devVisibleItems) keep2.add(it.id);
+        devSelectedIds.retainAll(keep2);
+        devUnreadCount = unread.size();
+        devReadCount = read.size();
+        updateDevTabUi();
+        if (total == 0) {
+            devStatus.setText("还没有用户提交适配反馈");
+            addDevEmptyHint("暂无反馈");
+        } else {
+            devStatus.setText("共 " + total + " 条 · 长按多选 · 上下滑动");
+            String emptyText = devTab == 0 ? "没有未读反馈" : "没有已读反馈";
+            if (devVisibleItems.isEmpty()) addDevEmptyHint(emptyText);
+            else {
+                for (int i = 0; i < devVisibleItems.size(); i++) {
+                    if (i > 0) devList.addView(drawerSeparator(0));
+                    addDevItemRow(devVisibleItems.get(i), devTab == 1);
                 }
-            });
-            titleRow.addView(copyBtn);
-            row.addView(titleRow, view.lp(MP, WC));
-
-            TextView metaView = view.text(meta, 10, C_MUTED, false);
-            metaView.setTypeface(Typeface.MONOSPACE);
-            LinearLayout.LayoutParams mlp = view.lp(MP, WC);
-            mlp.topMargin = view.dp(2);
-            row.addView(metaView, mlp);
-            String body = it.body == null ? "" : it.body.trim();
-            if (body.length() > 1500) body = body.substring(0, 1500) + "…";
-            TextView bodyView = view.text(body, 11, C_TEXT2, false);
-            bodyView.setTypeface(Typeface.MONOSPACE);
-            bodyView.setLineSpacing(0, 1.2f);
-            LinearLayout.LayoutParams blp = view.lp(MP, WC);
-            blp.topMargin = view.dp(4);
-            row.addView(bodyView, blp);
-            if (it.url != null && !it.url.isEmpty()) {
-                view.press(row);
-                row.setOnClickListener(v -> {
-                    try {
-                        Intent i2 = new Intent(Intent.ACTION_VIEW, Uri.parse(it.url));
-                        i2.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                        startActivity(i2);
-                    } catch (Exception ignored) {
-                    }
-                });
             }
-            devList.addView(row, view.lp(MP, WC));
         }
-        if (devScroll != null) {
+        updateDevSelectionUi();
+        if (devResetScroll && devScroll != null) {
             devScroll.post(() -> devScroll.scrollTo(0, 0));
+            devResetScroll = false;
         }
+    }
+
+    private void updateDevSelectionUi() {
+        if (devSelectMode && devSelectedIds.isEmpty()) devSelectMode = false;
+        if (devSelBar != null) {
+            devSelBar.setVisibility(devSelectMode ? View.VISIBLE : View.GONE);
+        }
+        if (devDeleteSelectedBtn != null) {
+            int n = devSelectedIds.size();
+            devDeleteSelectedBtn.setText(n > 0 ? "删除所选 (" + n + ")" : "删除所选");
+            devDeleteSelectedBtn.setEnabled(n > 0);
+            devDeleteSelectedBtn.setAlpha(n > 0 ? 1f : 0.4f);
+        }
+        if (devSelectAllBtn != null) {
+            boolean all = !devVisibleItems.isEmpty();
+            for (DevFeedback.Item it : devVisibleItems) {
+                if (!devSelectedIds.contains(it.id)) { all = false; break; }
+            }
+            devSelectAllBtn.setText(all ? "取消全选" : "全选");
+            devSelectAllBtn.setEnabled(!devVisibleItems.isEmpty());
+            devSelectAllBtn.setAlpha(devVisibleItems.isEmpty() ? 0.4f : 1f);
+        }
+    }
+
+    private void exitDevSelectMode() {
+        devSelectMode = false;
+        devSelectedIds.clear();
+        rerenderDevListKeepScroll();
+    }
+
+    private void rerenderDevListKeepScroll() {
+        int y = devScroll == null ? 0 : devScroll.getScrollY();
+        devResetScroll = false;
+        renderDevFeedback(devAllItems, null);
+        if (devScroll != null) devScroll.post(() -> devScroll.scrollTo(0, y));
+    }
+
+    private void toggleDevRead(DevFeedback.Item it) {
+        if (devReadIds.contains(it.id)) devReadIds.remove(it.id);
+        else devReadIds.add(it.id);
+        saveDevState();
+        rerenderDevListKeepScroll();
+    }
+
+    private void deleteDevItem(DevFeedback.Item it) {
+        devDeletedIds.add(it.id);
+        devSelectedIds.remove(it.id);
+        if (devSelectMode && devSelectedIds.isEmpty()) devSelectMode = false;
+        saveDevState();
+        toast("已删除");
+        rerenderDevListKeepScroll();
+    }
+
+    private void deleteDevSelected() {
+        if (devSelectedIds.isEmpty()) return;
+        devDeletedIds.addAll(devSelectedIds);
+        devSelectedIds.clear();
+        devSelectMode = false;
+        saveDevState();
+        toast("已删除所选");
+        rerenderDevListKeepScroll();
+    }
+
+    private void toggleDevSelectAll() {
+        boolean all = !devVisibleItems.isEmpty();
+        for (DevFeedback.Item it : devVisibleItems) {
+            if (!devSelectedIds.contains(it.id)) { all = false; break; }
+        }
+        if (all) devSelectedIds.clear();
+        else for (DevFeedback.Item it : devVisibleItems) devSelectedIds.add(it.id);
+        rerenderDevListKeepScroll();
     }
 
     private void hideDevFeedback() {
@@ -1380,6 +1678,13 @@ public class MainActivity extends Activity {
         final FrameLayout overlay = devOverlay;
         devOverlay = null;
         devScroll = null;
+        devSelBar = null;
+        devSelectAllBtn = null;
+        devDeleteSelectedBtn = null;
+        devTabUnread = null;
+        devTabRead = null;
+        devSelectMode = false;
+        devSelectedIds.clear();
         ViewGroup content = findViewById(android.R.id.content);
         if (reducedMotion()) {
             content.removeView(overlay);
@@ -2767,7 +3072,11 @@ public class MainActivity extends Activity {
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
         if (devOverlay != null && keyCode == KeyEvent.KEYCODE_BACK) {
-            hideDevFeedback();
+            if (devSelectMode) {
+                exitDevSelectMode();
+            } else {
+                hideDevFeedback();
+            }
             return true;
         }
         if (adaptOverlay != null && keyCode == KeyEvent.KEYCODE_BACK) {

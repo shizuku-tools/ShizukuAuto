@@ -32,7 +32,7 @@ final class DevFeedback {
     private static final String NTFY_TOPIC = "shizukuauto-fb-a3f7c9d2e6b84f10";
 
     static final class Item {
-        String title = "", body = "", url = "", state = "", created = "";
+        String id = "", title = "", body = "", url = "", state = "", created = "";
     }
 
     private DevFeedback() {}
@@ -111,6 +111,8 @@ final class DevFeedback {
                     String msg = o.optString("message", "");
                     if (msg.trim().isEmpty()) continue;
                     Item it = new Item();
+                    it.id = "ntfy:" + (id.isEmpty()
+                            ? Integer.toHexString((msg + o.optLong("time", 0)).hashCode()) : id);
                     it.body = msg;
                     it.title = titleFromInfo(msg);
                     long time = o.optLong("time", 0);
@@ -155,6 +157,9 @@ final class DevFeedback {
                     continue;
                 }
                 Item it = new Item();
+                String number = o.optString("number", "");
+                if (number.isEmpty()) number = o.optString("id", "");
+                it.id = "gh:" + number;
                 it.title = title;
                 it.body = body;
                 it.url = o.optString("html_url", "");
