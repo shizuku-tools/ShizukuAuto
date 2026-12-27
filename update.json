@@ -1,7 +1,7 @@
 {
-  "versionCode": 164,
-  "versionName": "1.6.4",
-  "apkUrl": "https://gh-proxy.com/https://github.com/li20100601/ShizukuAuto/releases/download/v1.6.4/ShizukuAuto.apk",
-  "sha256": "fd9648ed6e88ee03d1e16d0fe7ce97a0d092d30151752062ed238228091dc6e3",
-  "notes": "抽屉增加 GitHub 地址与查看开源信息按钮；右滑/左滑判定放宽"
+  "versionCode": 165,
+  "versionName": "1.6.5",
+  "apkUrl": "https://gh-proxy.com/https://github.com/li20100601/ShizukuAuto/releases/download/v1.6.5/ShizukuAuto.apk",
+  "sha256": "7a8c531c8dd14bc43533d015d2c447746b6216d32819a53ba09a07cee4caad48",
+  "notes": "查看开源信息改为应用内组件与许可证清单，不再跳转仓库"
 }

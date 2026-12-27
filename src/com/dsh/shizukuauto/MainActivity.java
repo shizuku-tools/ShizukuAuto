@@ -143,6 +143,7 @@ public class MainActivity extends Activity {
     private boolean dragClosing = false;
     private float edgeStartX, edgeStartY;
     private android.view.VelocityTracker velocityTracker;
+    private FrameLayout openSourceOverlay;
     private boolean switchingTheme = false;
     private volatile boolean destroyed = false;
 
@@ -368,7 +369,7 @@ public class MainActivity extends Activity {
     /** 主界面任意位置右滑开抽屉；抽屉打开后任意位置左滑跟手关闭。 */
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
-        if (view != null) {
+        if (view != null && openSourceOverlay == null) {
             final int action = ev.getActionMasked();
             if (action == MotionEvent.ACTION_DOWN) {
                 if (velocityTracker == null) velocityTracker = android.view.VelocityTracker.obtain();
@@ -699,13 +700,15 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams rulp = view.lp(MP, WC);
         rulp.topMargin = view.dp(2);
         repoTexts.addView(repoUrl, rulp);
+        view.press(repoRow);
+        repoRow.setOnClickListener(v -> openGithub());
         openCard.addView(repoRow, view.lp(MP, WC));
 
         LinearLayout openWrap = view.box(LinearLayout.VERTICAL);
         openWrap.setPadding(view.dp(10), 0, view.dp(10), view.dp(10));
         TextView openInfo = view.outlineButton("查看开源信息");
         openInfo.setTextSize(13);
-        openInfo.setOnClickListener(v -> openGithub());
+        openInfo.setOnClickListener(v -> showOpenSourceInfo());
         openWrap.addView(openInfo, view.lp(MP, view.dp(40)));
         openCard.addView(openWrap, view.lp(MP, WC));
         body.addView(openCard, view.lp(MP, WC));
@@ -971,6 +974,91 @@ public class MainActivity extends Activity {
             try { checkForUpdate(source); }
             finally { updateBusy.set(false); }
         }).start();
+    }
+
+    private void showOpenSourceInfo() {
+        if (openSourceOverlay != null) return;
+        final FrameLayout overlay = new FrameLayout(this);
+        openSourceOverlay = overlay;
+        overlay.setClickable(true);
+        View scrim = new View(this);
+        scrim.setBackgroundColor(0x99000000);
+        scrim.setOnClickListener(v -> hideOpenSourceInfo());
+        overlay.addView(scrim, new FrameLayout.LayoutParams(MP, MP));
+
+        LinearLayout card = view.box(LinearLayout.VERTICAL);
+        card.setBackground(view.outlined(view.round(C_CARD, 20), C_LINE, 1));
+        card.setPadding(view.dp(18), view.dp(18), view.dp(18), view.dp(14));
+        card.setClickable(true);
+
+        card.addView(view.text("开源信息", 18, C_INK, true), view.lp(MP, WC));
+        TextView sub = view.text("本应用使用的开源组件与许可证", 11, C_MUTED, false);
+        LinearLayout.LayoutParams slp = view.lp(MP, WC);
+        slp.topMargin = view.dp(4);
+        card.addView(sub, slp);
+
+        ScrollView sc = new ScrollView(this);
+        sc.setVerticalScrollBarEnabled(false);
+        LinearLayout list = view.box(LinearLayout.VERTICAL);
+        String[][] items = {
+                {"Shizuku", "ADB / 特权 API 桥接", "Apache License 2.0"},
+                {"DirtyWrap (CVE-2026-145930)", "本机漏洞激活", "GPL-2.0"},
+                {"Android Open Source Project", "adb 与系统接口", "Apache License 2.0"},
+                {"Abseil · Protocol Buffers · Brotli · LZ4 · Zstandard · fmt · libc++",
+                        "内置原生依赖", "Apache-2.0 / BSD / MIT"}
+        };
+        for (int i = 0; i < items.length; i++) {
+            if (i > 0) list.addView(drawerSeparator(0));
+            LinearLayout row = view.box(LinearLayout.VERTICAL);
+            row.setPadding(view.dp(4), view.dp(10), view.dp(4), view.dp(10));
+            row.addView(view.text(items[i][0], 13, C_INK, true), view.lp(MP, WC));
+            TextView desc = view.text(items[i][1], 11, C_MUTED, false);
+            LinearLayout.LayoutParams dlp = view.lp(MP, WC);
+            dlp.topMargin = view.dp(2);
+            row.addView(desc, dlp);
+            TextView lic = view.text(items[i][2], 11, C_TEXT2, false);
+            lic.setTypeface(Typeface.MONOSPACE);
+            LinearLayout.LayoutParams llp = view.lp(MP, WC);
+            llp.topMargin = view.dp(4);
+            row.addView(lic, llp);
+            list.addView(row, view.lp(MP, WC));
+        }
+        sc.addView(list, new FrameLayout.LayoutParams(MP, WC));
+        LinearLayout.LayoutParams sclp = view.lp(MP, WC);
+        sclp.topMargin = view.dp(10);
+        card.addView(sc, sclp);
+
+        TextView close = view.outlineButton("关闭");
+        close.setTextSize(13);
+        close.setOnClickListener(v -> hideOpenSourceInfo());
+        LinearLayout.LayoutParams clp = view.lp(MP, view.dp(42));
+        clp.topMargin = view.dp(12);
+        card.addView(close, clp);
+
+        FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(MP, WC, Gravity.CENTER);
+        cl.leftMargin = view.dp(18);
+        cl.rightMargin = view.dp(18);
+        overlay.addView(card, cl);
+
+        ViewGroup content = findViewById(android.R.id.content);
+        content.addView(overlay, new FrameLayout.LayoutParams(MP, MP));
+        if (!reducedMotion()) {
+            overlay.setAlpha(0f);
+            overlay.animate().alpha(1f).setDuration(180L).start();
+        }
+    }
+
+    private void hideOpenSourceInfo() {
+        if (openSourceOverlay == null) return;
+        final FrameLayout overlay = openSourceOverlay;
+        openSourceOverlay = null;
+        ViewGroup content = findViewById(android.R.id.content);
+        if (reducedMotion()) {
+            content.removeView(overlay);
+            return;
+        }
+        overlay.animate().alpha(0f).setDuration(140L)
+                .withEndAction(() -> content.removeView(overlay)).start();
     }
 
     private static final String REPO_URL = "https://github.com/li20100601/ShizukuAuto";
@@ -2285,6 +2373,10 @@ public class MainActivity extends Activity {
 
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (openSourceOverlay != null && keyCode == KeyEvent.KEYCODE_BACK) {
+            hideOpenSourceInfo();
+            return true;
+        }
         if (drawerOpen && keyCode == KeyEvent.KEYCODE_BACK) {
             hideDrawer();
             return true;
