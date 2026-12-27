@@ -137,6 +137,7 @@ public class MainActivity extends Activity {
     private static Bitmap themeTransitionShot;
     private ScrollView drawerScroller;
     private boolean switchingTheme = false;
+    private volatile boolean destroyed = false;
 
     private volatile boolean running = false;
     private boolean checkingStatus = false;
@@ -1217,7 +1218,7 @@ public class MainActivity extends Activity {
             silentBadge.setTextColor(C_ACCENT);
             
         }
-        pool.execute((Runnable) () -> {
+        submit(() -> {
                 File dest = null;
                 try {
                     File dir = new File(getCacheDir(), "silent");
@@ -1567,7 +1568,7 @@ public class MainActivity extends Activity {
         log("开始激活（" + (m == 0 ? "配对并启动" : "仅启动") + "）");
         startProgress();
 
-        pool.execute((Runnable) () -> {
+        submit(() -> {
                 try {
                     int pair = manualPair;
                     int conn = (m == 2) ? 5555 : manualConnect;
@@ -1639,7 +1640,7 @@ public class MainActivity extends Activity {
         log("开始漏洞激活");
         startProgress();
 
-        pool.execute((Runnable) () -> {
+        submit(() -> {
                 try {
                     AutoStarter.CmdResult er = AutoStarter.runBinary(MainActivity.this,
                             "libdwprop.so", 300000);
@@ -1682,7 +1683,7 @@ public class MainActivity extends Activity {
         setStatus("正在自检…");
         log("跑一次 DirtyWrap 自检，不改系统文件");
         startProgress();
-        pool.execute((Runnable) () -> {
+        submit(() -> {
                 try {
                     AutoStarter.CmdResult hello = AutoStarter.runBinary(MainActivity.this,
                             "libdwprop.so", 15000, "--hello");
@@ -1745,7 +1746,7 @@ public class MainActivity extends Activity {
         updateDownloaded = -1;
         updateDownloadTotal = -1;
         final String source = UpdateManager.effectiveSource(this);
-        pool.execute((Runnable) () -> {
+        submit(() -> {
             try { checkForUpdate(source); }
             finally { updateBusy.set(false); }
         });
@@ -1830,6 +1831,7 @@ public class MainActivity extends Activity {
                     .apply();
         }
         ui.post(() -> {
+            if (destroyed) return;
             checkingUpdate = false;
             updateDownloaded = -1;
             updateDownloadTotal = -1;
@@ -2125,7 +2127,9 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        destroyed = true;
         stopDiscovery();
+        if (ui != null) ui.removeCallbacksAndMessages(null);
         pool.shutdownNow();
         timer.shutdownNow();
         super.onDestroy();
@@ -2183,9 +2187,18 @@ public class MainActivity extends Activity {
         va.start();
     }
 
+    private void submit(Runnable r) {
+        if (destroyed || pool == null || pool.isShutdown()) return;
+        try {
+            pool.execute(r);
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+        }
+    }
+
     private void refreshPortLine() {
-        if (portLine == null) return;
-        pool.execute((Runnable) () -> {
+        if (portLine == null || destroyed) return;
+        submit(() -> {
+                if (destroyed) return;
                 final boolean port = AutoStarter.portOpen(5555);
                 if (ui == null) return;
                 ui.post(() -> {
@@ -2201,7 +2214,7 @@ public class MainActivity extends Activity {
         checkingStatus = true;
         Log.i(TAG, "refreshActivationStatus: start");
         setStatus("检测中…");
-        pool.execute((Runnable) () -> {
+        submit(() -> {
                 try {
                     if (!AutoStarter.portOpen(5555)) {
                         Log.i(TAG, "refreshActivationStatus: port 5555 closed");
@@ -2333,9 +2346,9 @@ public class MainActivity extends Activity {
     }
 
     private void setStatus(final String s) {
-        if (ui == null) return;
+        if (ui == null || destroyed) return;
         ui.post(() -> {
-                if (statusBadge == null) return;
+                if (destroyed || statusBadge == null) return;
                 if (s.contentEquals(statusBadge.getText())) return;
                 int dot = C_MUTED;
                 if (s.contains("已激活") || s.contains("通过") || s.contains("最新")) dot = C_OK;
@@ -2376,7 +2389,7 @@ public class MainActivity extends Activity {
     private void log(final String s) {
         final String line = new SimpleDateFormat("HH:mm:ss", Locale.US)
                 .format(new Date()) + "  " + s;
-        if (ui == null) return;
+        if (ui == null || destroyed) return;
         ui.post(() -> {
                 if (logText != null) {
                     logText.append(line + "\n");

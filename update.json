@@ -1,7 +1,7 @@
 {
-  "versionCode": 160,
-  "versionName": "1.6.0",
-  "apkUrl": "https://gh-proxy.com/https://github.com/li20100601/ShizukuAuto/releases/download/v1.6.0/ShizukuAuto.apk",
-  "sha256": "66e3944ee9612b56996ee790c04ab04e6bb7bda80e79bef6829a7ad477424865",
-  "notes": "折叠面板默认收起并加显式展开/收起按钮；切主题不关抽屉、带交叉渐变"
+  "versionCode": 161,
+  "versionName": "1.6.1",
+  "apkUrl": "https://gh-proxy.com/https://github.com/li20100601/ShizukuAuto/releases/download/v1.6.1/ShizukuAuto.apk",
+  "sha256": "7f49b29234f44bd0a8806b958aae5ca7bb7c02e35137bc023144bb6aa03cac6d",
+  "notes": "修复切换浅深色时旧页面回调使用已关闭线程池导致的闪退"
 }
