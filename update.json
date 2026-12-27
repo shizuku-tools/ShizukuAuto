@@ -1,7 +1,7 @@
 {
-  "versionCode": 162,
-  "versionName": "1.6.2",
-  "apkUrl": "https://gh-proxy.com/https://github.com/li20100601/ShizukuAuto/releases/download/v1.6.2/ShizukuAuto.apk",
-  "sha256": "5cfa1a962b49a15e8b639215c3cdc436709b11482626605ad4e2c05ed07c296a",
-  "notes": "主题切换改为淡入，去掉重影；抽屉头部标题弱化、与面板同色"
+  "versionCode": 163,
+  "versionName": "1.6.3",
+  "apkUrl": "https://gh-proxy.com/https://github.com/li20100601/ShizukuAuto/releases/download/v1.6.3/ShizukuAuto.apk",
+  "sha256": "bdf4731c9c5abaae02a5a2cc50a6625d6bb2e81c801bcaa5aa3193306769362f",
+  "notes": "左边缘右滑跟手打开抽屉；移除主界面快捷入口"
 }

@@ -136,6 +136,10 @@ public class MainActivity extends Activity {
     private static final int REQ_PICK_APK = 7001;
     private static boolean pendingThemeFade = false;
     private ScrollView drawerScroller;
+    private int drawerWidth = 0;
+    private boolean edgeCandidate = false;
+    private boolean edgeDragging = false;
+    private float edgeStartX, edgeStartY;
     private boolean switchingTheme = false;
     private volatile boolean destroyed = false;
 
@@ -358,6 +362,86 @@ public class MainActivity extends Activity {
     private float drawerDownX = -1f;
     private float drawerDownY = -1f;
 
+    /** 左边缘右滑：抽屉跟手展开，松手按进度决定开合。 */
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (view != null) {
+            if (!drawerOpen) {
+                switch (ev.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        edgeCandidate = ev.getX() <= view.dp(32);
+                        edgeDragging = false;
+                        edgeStartX = ev.getX();
+                        edgeStartY = ev.getY();
+                        break;
+                    case MotionEvent.ACTION_MOVE:
+                        if (edgeCandidate) {
+                            float dx = ev.getX() - edgeStartX;
+                            float dy = Math.abs(ev.getY() - edgeStartY);
+                            if (dx > view.dp(8) && dx > dy * 1.5f) {
+                                edgeCandidate = false;
+                                edgeDragging = true;
+                                showDrawer(true);
+                                updateDrawerDrag(dx);
+                                return true;
+                            }
+                        }
+                        break;
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        edgeCandidate = false;
+                        break;
+                }
+            }
+            if (edgeDragging) {
+                switch (ev.getActionMasked()) {
+                    case MotionEvent.ACTION_MOVE:
+                        updateDrawerDrag(ev.getX() - edgeStartX);
+                        return true;
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        finishDrawerDrag(ev.getActionMasked() == MotionEvent.ACTION_UP);
+                        return true;
+                    default:
+                        break;
+                }
+            }
+        }
+        return super.dispatchTouchEvent(ev);
+    }
+
+    private void updateDrawerDrag(float dx) {
+        if (drawerPanel == null || drawerRoot == null || drawerWidth <= 0) return;
+        float p = Math.max(0f, Math.min(1f, dx / (float) drawerWidth));
+        drawerPanel.setTranslationX(-drawerWidth + p * drawerWidth);
+        View scrim = drawerRoot.getChildAt(0);
+        if (scrim != null) scrim.setAlpha(p);
+    }
+
+    private void finishDrawerDrag(boolean release) {
+        edgeDragging = false;
+        edgeCandidate = false;
+        if (!drawerOpen || drawerPanel == null || drawerRoot == null || drawerWidth <= 0) return;
+        float p = Math.max(0f, Math.min(1f,
+                (drawerPanel.getTranslationX() + drawerWidth) / (float) drawerWidth));
+        boolean open = release && p > 0.32f;
+        if (!open) {
+            hideDrawer();
+            return;
+        }
+        View scrim = drawerRoot.getChildAt(0);
+        if (reducedMotion()) {
+            drawerPanel.setTranslationX(0f);
+            if (scrim != null) scrim.setAlpha(1f);
+        } else {
+            drawerPanel.animate().translationX(0f).setDuration(170L)
+                    .setInterpolator(new DecelerateInterpolator(1.6f)).start();
+            if (scrim != null) {
+                scrim.animate().alpha(1f).setDuration(170L).start();
+            }
+        }
+    }
+
     private void showDrawer() { showDrawer(false); }
 
     private void showDrawer(boolean instant) {
@@ -388,6 +472,7 @@ public class MainActivity extends Activity {
         panel.setBackground(frame);
         int width = Math.min(getResources().getDisplayMetrics().widthPixels * 86 / 100,
                 view.dp(346));
+        drawerWidth = width;
 
         // 顶部统一到面板底色，标题收一点，不再是一块突兀的色带。
         LinearLayout hero = view.box(LinearLayout.VERTICAL);
@@ -978,22 +1063,6 @@ public class MainActivity extends Activity {
         activateBtn.setOnClickListener(v -> startActivation());
         card.addView(activateBtn, abl);
         col.addView(wifiSec[0].card);
-
-        Ui.Section[] quickSec = new Ui.Section[1];
-        quickSec[0] = new Ui.Section(view, "03", "快捷入口",
-                "无线调试设置、Shizuku", "quick", false, view -> quickSec[0].toggle());
-        LinearLayout quick = quickSec[0].body;
-        LinearLayout quickList = view.box(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams qllp = view.lp(MP, WC);
-        qllp.topMargin = view.dp(6);
-        quickList.addView(view.linkRow("打开无线调试设置", (v) -> {
-                openWirelessDebugging();
-            }));
-        quickList.addView(view.linkRow("打开 Shizuku", (v) -> {
-                openShizuku();
-            }));
-        quick.addView(quickList, qllp);
-        col.addView(quickSec[0].card);
 
         updateFieldVisibility();
         applyPlate(false);
