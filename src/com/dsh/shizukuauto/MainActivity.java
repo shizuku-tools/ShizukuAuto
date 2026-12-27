@@ -1205,17 +1205,17 @@ public class MainActivity extends Activity {
         LinearLayout vulnCard = view.newCard();
         vulnCard.addView(view.panelHead("01", "激活 Shizuku"));
         String kernel = ExploitModules.kernelVersion();
-        String desc;
+        String pathLine = "漏洞模块：" + (exploitModule != null
+                ? exploitModule.name + "（" + exploitModule.kernelPrefix + "）" : "未匹配")
+                + " · 无线调试：" + (wireless ? "可用" : "无入口")
+                + " · USB 5555：手动";
+        String desc = "Android " + Build.VERSION.RELEASE + " · 内核 " + kernel + "\n" + pathLine;
         if (exploitModule != null) {
-            desc = "Android " + Build.VERSION.RELEASE + " · 内核 " + kernel
-                    + "\n匹配 " + exploitModule.name + "：" + exploitModule.desc
-                    + "。重启后失效，开机时后台服务会再试一次。";
+            desc += "\n" + exploitModule.name + "：" + exploitModule.desc + "。重启后失效。";
         } else if (wireless) {
-            desc = "Android " + Build.VERSION.RELEASE + " · 内核 " + kernel
-                    + "\n当前内核未匹配漏洞模块，可使用下面的无线调试 / USB 5555。";
+            desc += "\n使用下面的无线调试配对启动。";
         } else {
-            desc = "Android " + Build.VERSION.RELEASE + " · 内核 " + kernel
-                    + "\n当前内核未匹配漏洞模块，也未找到无线调试入口；可用 USB 5555 或手动启动 Shizuku。";
+            desc += "\n请用下面的 USB 5555 或手动启动 Shizuku。";
         }
         TextView vulnDesc = view.text(desc, 12, C_TEXT2, false);
         vulnDesc.setLineSpacing(0, 1.35f);
@@ -1601,14 +1601,14 @@ public class MainActivity extends Activity {
                 "使用前提与限制", "help_notes", false, view -> notesSec[0].toggle());
         LinearLayout notes = notesSec[0].body;
         view.addNote(notes, "无线模式要开无线调试；漏洞模式不用。");
-        view.addNote(notes, "漏洞模式只对 5.4.86 内核，重启失效。");
+        view.addNote(notes, "漏洞模块只匹配已注册的内核，重启失效。");
         view.addNote(notes, "重启没自启，就在“应用启动管理”里允许自启动。");
         view.addNote(notes, "打开 App 会检测 5555，没跑就自动拉起。");
         view.addNote(notes, "激活后会自动打开一次 Shizuku。");
         view.addNote(notes, "开机自启后会打开一次 Shizuku。");
         view.addNote(notes, "找不到端口就改成手动填。");
         view.addNote(notes, "没有 start.sh 时用 libshizuku.so 启动。");
-        view.addNote(notes, "华为没有无线调试入口，用 USB 5555 或漏洞模式。");
+        view.addNote(notes, "部分机型没有无线调试入口，用 USB 5555 或漏洞模式。");
         view.addNote(notes, "先装 Shizuku；旧版要打开一次生成 start.sh。");
         view.addNote(notes, "首次连接弹 USB 授权，勾“始终允许”。");
         col.addView(notesSec[0].card);
@@ -1940,6 +1940,11 @@ public class MainActivity extends Activity {
 
     private void startExploitActivation(ExploitModules.Module mod) {
         if (running) return;
+        if (!mod.matchesKernel(ExploitModules.kernelVersion())) {
+            log("内核 " + ExploitModules.kernelVersion() + " 不匹配 " + mod.name);
+            toast("当前内核与漏洞模块不匹配");
+            return;
+        }
         running = true;
         busyButtons(false);
         setStatus("正在注入…");
@@ -1987,19 +1992,26 @@ public class MainActivity extends Activity {
         running = true;
         busyButtons(false);
         setStatus("正在自检…");
-        log("跑一次 DirtyWrap 自检，不改系统文件");
+        final ExploitModules.Module selfMod = ExploitModules.matchKernel();
+        if (selfMod == null) {
+            log("当前内核无匹配漏洞模块，跳过自检");
+            running = false;
+            busyButtons(true);
+            return;
+        }
+        log("跑一次 " + selfMod.name + " 自检，不改系统文件");
         startProgress();
         submit(() -> {
                 try {
                     AutoStarter.CmdResult hello = AutoStarter.runBinary(MainActivity.this,
-                            "libdwprop.so", 15000, "--hello");
+                            selfMod.binary, 15000, "--hello");
                     String helloOut = hello.output.trim();
                     log("漏洞二进制启动测试：code=" + hello.code + " out=" + helloOut);
                     Log.i(TAG, "hello code=" + hello.code + " out=" + helloOut);
 
                     String path = new File(getFilesDir(), "dw_selftest.bin").getAbsolutePath();
                     AutoStarter.CmdResult r = AutoStarter.runBinary(MainActivity.this,
-                            "libdwprop.so", 60000, "--selftest", path);
+                            selfMod.binary, 60000, "--selftest", path);
                     String out = r.output.trim();
                     log("漏洞自检：\n" + out);
                     Log.i(TAG, "selftest code=" + r.code + " len=" + out.length()
