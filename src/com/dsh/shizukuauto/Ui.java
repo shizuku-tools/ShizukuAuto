@@ -335,7 +335,7 @@ final class Ui {
     /** 折叠面板：展开/收起都按帧改变内容高度，下方卡片同步移动。 */
     static final class Section {
         LinearLayout card, body;
-        TextView chevron;
+        TextView toggleView;
         String key;
         boolean expanded;
         final Ui ui;
@@ -344,8 +344,7 @@ final class Ui {
                 boolean defaultOpen, View.OnClickListener onToggle) {
             this.ui = ui;
             this.key = key;
-            this.expanded = ui.c.getSharedPreferences("shizukuauto", Context.MODE_PRIVATE)
-                    .getBoolean("sec_" + key, defaultOpen);
+            this.expanded = defaultOpen;
             card = ui.newCard();
             LinearLayout head = new LinearLayout(ui.c);
             head.setOrientation(LinearLayout.HORIZONTAL);
@@ -369,10 +368,12 @@ final class Ui {
             slp.topMargin = ui.dp(3);
             titles.addView(sub, slp);
             head.addView(titles, tlp);
-            chevron = ui.text("›", 20, ui.muted, false);
-            chevron.setGravity(Gravity.CENTER);
-            chevron.setRotation(expanded ? 90f : 0f);
-            head.addView(chevron, new LinearLayout.LayoutParams(ui.dp(26), ui.dp(26)));
+            toggleView = ui.text(expanded ? "收起" : "展开", 11, ui.text2, false);
+            toggleView.setGravity(Gravity.CENTER);
+            toggleView.setPadding(ui.dp(11), ui.dp(5), ui.dp(11), ui.dp(5));
+            toggleView.setBackground(ui.outlined(ui.round(ui.soft, 14), ui.line, 1));
+            toggleView.setContentDescription(expanded ? "收起" : "展开");
+            head.addView(toggleView, new LinearLayout.LayoutParams(WC, WC));
             card.addView(head, new LinearLayout.LayoutParams(MP, WC));
             body = new LinearLayout(ui.c);
             body.setOrientation(LinearLayout.VERTICAL);
@@ -385,18 +386,21 @@ final class Ui {
         void toggle() {
             boolean open = !expanded;
             expanded = open;
-            ui.c.getSharedPreferences("shizukuauto", Context.MODE_PRIVATE)
-                    .edit().putBoolean("sec_" + key, open).apply();
+            toggleView.setText(open ? "收起" : "展开");
+            toggleView.setContentDescription(open ? "收起" : "展开");
             if (ui.reduce) {
-                chevron.setRotation(open ? 90f : 0f);
                 body.setVisibility(open ? View.VISIBLE : View.GONE);
                 return;
             }
             int from = open ? 0 : Math.max(body.getHeight(), measure());
             int to = open ? measure() : 0;
-            chevron.animate().cancel();
-            chevron.animate().rotation(open ? 90f : 0f).setDuration(open ? 280L : 220L)
-                    .setInterpolator(new DecelerateInterpolator(1.6f)).start();
+            if (toggleView != null) {
+                toggleView.animate().cancel();
+                toggleView.setScaleX(0.9f);
+                toggleView.setScaleY(0.9f);
+                toggleView.animate().scaleX(1f).scaleY(1f).setDuration(200L)
+                        .setInterpolator(new OvershootInterpolator(1.8f)).start();
+            }
             body.animate().cancel();
             body.setVisibility(View.VISIBLE);
             ViewGroup.LayoutParams lp = body.getLayoutParams();

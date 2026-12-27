@@ -1,7 +1,7 @@
 {
-  "versionCode": 159,
-  "versionName": "1.5.9",
-  "apkUrl": "https://gh-proxy.com/https://github.com/li20100601/ShizukuAuto/releases/download/v1.5.9/ShizukuAuto.apk",
-  "sha256": "cc802b5a7e2d8d63189acb2ebfce117716d3ba21d6ac6534ae28c8ee18b87306",
-  "notes": "抽屉重做：分组卡片、分段主题、图标快捷项、圆角面板；去掉底部提示文字"
+  "versionCode": 160,
+  "versionName": "1.6.0",
+  "apkUrl": "https://gh-proxy.com/https://github.com/li20100601/ShizukuAuto/releases/download/v1.6.0/ShizukuAuto.apk",
+  "sha256": "66e3944ee9612b56996ee790c04ab04e6bb7bda80e79bef6829a7ad477424865",
+  "notes": "折叠面板默认收起并加显式展开/收起按钮；切主题不关抽屉、带交叉渐变"
 }

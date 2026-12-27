@@ -18,6 +18,8 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -132,6 +134,9 @@ public class MainActivity extends Activity {
     private TextView silentInstallBtn;
     private volatile boolean silentBusy = false;
     private static final int REQ_PICK_APK = 7001;
+    private static Bitmap themeTransitionShot;
+    private ScrollView drawerScroller;
+    private boolean switchingTheme = false;
 
     private volatile boolean running = false;
     private boolean checkingStatus = false;
@@ -204,6 +209,7 @@ public class MainActivity extends Activity {
             }
         }
         ui.postDelayed(this::warmTabs, 1000);
+        restoreDrawerAfterTheme();
     }
 
     /** 0 = 跟随系统，1 = 白天，2 = 夜间。 */
@@ -243,8 +249,71 @@ public class MainActivity extends Activity {
     private void setThemeMode(int mode) {
         SharedPreferences p = getSharedPreferences("shizukuauto", MODE_PRIVATE);
         if (p.getInt("theme_mode", 0) == mode) return;
-        p.edit().putInt("theme_mode", mode).putInt("restore_tab", currentTab).apply();
-        recreate();
+        if (switchingTheme) return;
+        p.edit().putInt("theme_mode", mode).apply();
+        switchingTheme = true;
+        rememberDrawerForRecreate();
+        captureThemeTransition();
+        ui.postDelayed(this::recreate, 170L);
+    }
+
+    /** 主题重建前记下抽屉开合与滚动位置，重建后继续保持打开。 */
+    private void rememberDrawerForRecreate() {
+        SharedPreferences.Editor ed = getSharedPreferences("shizukuauto", MODE_PRIVATE)
+                .edit().putInt("restore_tab", currentTab);
+        if (drawerOpen) {
+            ed.putBoolean("drawer_restore", true)
+                    .putLong("drawer_restore_time", System.currentTimeMillis());
+            if (drawerScroller != null) ed.putInt("drawer_scroll", drawerScroller.getScrollY());
+        }
+        ed.apply();
+    }
+
+    private void captureThemeTransition() {
+        try {
+            if (root == null || root.getWidth() <= 0 || root.getHeight() <= 0) return;
+            Bitmap b = Bitmap.createBitmap(root.getWidth(), root.getHeight(),
+                    Bitmap.Config.ARGB_8888);
+            root.draw(new Canvas(b));
+            themeTransitionShot = b;
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void restoreDrawerAfterTheme() {
+        SharedPreferences p = getSharedPreferences("shizukuauto", MODE_PRIVATE);
+        boolean restore = p.getBoolean("drawer_restore", false)
+                && System.currentTimeMillis() - p.getLong("drawer_restore_time", 0) < 5000L;
+        int scroll = p.getInt("drawer_scroll", 0);
+        p.edit().remove("drawer_restore").remove("drawer_restore_time")
+                .remove("drawer_scroll").apply();
+        if (restore) {
+            showDrawer(true);
+            ui.postDelayed(() -> {
+                if (drawerScroller != null) drawerScroller.scrollTo(0, scroll);
+            }, 20);
+        }
+        playThemeTransition();
+    }
+
+    /** 旧主题截图盖在上层淡出，切换时整个界面交叉渐变。 */
+    private void playThemeTransition() {
+        if (themeTransitionShot == null) return;
+        final Bitmap shot = themeTransitionShot;
+        themeTransitionShot = null;
+        if (reducedMotion()) return;
+        try {
+            ImageView overlay = new ImageView(this);
+            overlay.setImageBitmap(shot);
+            overlay.setScaleType(ImageView.ScaleType.FIT_XY);
+            overlay.setClickable(false);
+            ViewGroup content = findViewById(android.R.id.content);
+            content.addView(overlay, new FrameLayout.LayoutParams(MP, MP));
+            overlay.animate().alpha(0f).setDuration(280L)
+                    .setInterpolator(new DecelerateInterpolator())
+                    .withEndAction(() -> content.removeView(overlay)).start();
+        } catch (Throwable ignored) {
+        }
     }
 
     /** 首次打开的主时刻：标题落下，卡片逐张上浮，状态板随后亮起。 */
@@ -308,17 +377,20 @@ public class MainActivity extends Activity {
     private float drawerDownX = -1f;
     private float drawerDownY = -1f;
 
-    private void showDrawer() {
+    private void showDrawer() { showDrawer(false); }
+
+    private void showDrawer(boolean instant) {
         if (drawerOpen) return;
         drawerOpen = true;
         final boolean reduce = reducedMotion();
+        final boolean still = reduce || instant;
         final FrameLayout overlay = new FrameLayout(this);
         drawerRoot = overlay;
         overlay.setClickable(true);
 
         final View scrim = new View(this);
         scrim.setBackgroundColor(0x99000000);
-        scrim.setAlpha(reduce ? 1f : 0f);
+        scrim.setAlpha(still ? 1f : 0f);
         scrim.setOnClickListener(v -> hideDrawer());
         overlay.addView(scrim, new FrameLayout.LayoutParams(MP, MP));
 
@@ -358,7 +430,7 @@ public class MainActivity extends Activity {
         drawerVersionView.setBackground(versionPill);
         titleRow.addView(drawerVersionView, view.lp(WC, WC));
         hero.addView(titleRow, view.lp(MP, WC));
-        if (!reduce) {
+        if (!still) {
             appName.setAlpha(0f);
             appName.setTranslationX(-view.dp(10));
             appName.animate().alpha(1f).translationX(0f)
@@ -431,10 +503,7 @@ public class MainActivity extends Activity {
         LinearLayout themeCard = drawerCard();
         themeCard.setPadding(view.dp(8), view.dp(8), view.dp(8), view.dp(8));
         Ui.Segmented modes = view.new Segmented(
-                new String[]{"跟随系统", "浅色模式", "深色模式"}, idx -> {
-                    hideDrawer();
-                    setThemeMode(idx);
-                });
+                new String[]{"跟随系统", "浅色模式", "深色模式"}, idx -> setThemeMode(idx));
         modes.select(themeMode, false);
         themeCard.addView(modes, view.lp(MP, WC));
         body.addView(themeCard, view.lp(MP, WC));
@@ -488,7 +557,8 @@ public class MainActivity extends Activity {
         scroller.setClipToPadding(false);
         scroller.setFillViewport(false);
         scroller.addView(body, new FrameLayout.LayoutParams(MP, WC));
-        if (!reduce) {
+        drawerScroller = scroller;
+        if (!still) {
             for (int i = 0; i < body.getChildCount(); i++) {
                 View ch = body.getChildAt(i);
                 ch.setAlpha(0f);
@@ -524,7 +594,7 @@ public class MainActivity extends Activity {
         overlay.addView(panel, new FrameLayout.LayoutParams(width, MP, Gravity.START));
         ViewGroup content = findViewById(android.R.id.content);
         content.addView(overlay, new FrameLayout.LayoutParams(MP, MP));
-        if (reduce) {
+        if (still) {
             scrim.setAlpha(1f);
             panel.setTranslationX(0f);
         } else {
@@ -2068,9 +2138,10 @@ public class MainActivity extends Activity {
         boolean night = (newConfig.uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;
         if (night != dark) {
-            getSharedPreferences("shizukuauto", MODE_PRIVATE)
-                    .edit().putInt("restore_tab", currentTab).apply();
-            recreate();
+            switchingTheme = true;
+            rememberDrawerForRecreate();
+            captureThemeTransition();
+            ui.postDelayed(this::recreate, 60L);
         }
     }
 
