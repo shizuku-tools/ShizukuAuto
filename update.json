@@ -1,7 +1,7 @@
 {
-  "versionCode": 166,
-  "versionName": "1.6.6",
-  "apkUrl": "https://gh-proxy.com/https://github.com/li20100601/ShizukuAuto/releases/download/v1.6.6/ShizukuAuto.apk",
-  "sha256": "cb26553b878a7c15e44d40872d518e7bb51f995b71eecdd5c7e935d38f747041",
-  "notes": "检查更新结果只显示在抽屉更新卡片，不再改写主界面状态"
+  "versionCode": 200,
+  "versionName": "2.0.0",
+  "apkUrl": "https://gh-proxy.com/https://github.com/li20100601/ShizukuAuto/releases/download/v2.0.0/ShizukuAuto.apk",
+  "sha256": "cf278504548da4c2dda0bcb8012b33ad9f78246f868da7cc71a5adc8074ff49c",
+  "notes": "2.0：通用激活探测与漏洞模块注册表、抽屉改版、开源源组件清单、手势开合抽屉"
 }

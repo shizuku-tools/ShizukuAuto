@@ -1198,30 +1198,58 @@ public class MainActivity extends Activity {
         view.add(hero, progressBar, 16, 4);
         col.addView(hero);
 
+        final ExploitModules.Module exploitModule = ExploitModules.matchKernel();
+        final boolean wireless = ExploitModules.hasWirelessDebugging(this);
+        final Ui.Section[] wifiSec = new Ui.Section[1];
+
         LinearLayout vulnCard = view.newCard();
-        vulnCard.addView(view.panelHead("01", "本机漏洞"));
-        TextView vulnDesc = view.text("适用 5.4.86 内核。DirtyWrap 写页缓存进入 init 域，打开 5555 并重启 adbd。"
-                + "重启后失效，开机时后台服务会再试一次。",
-                12, C_TEXT2, false);
+        vulnCard.addView(view.panelHead("01", "激活 Shizuku"));
+        String kernel = ExploitModules.kernelVersion();
+        String desc;
+        if (exploitModule != null) {
+            desc = "Android " + Build.VERSION.RELEASE + " · 内核 " + kernel
+                    + "\n匹配 " + exploitModule.name + "：" + exploitModule.desc
+                    + "。重启后失效，开机时后台服务会再试一次。";
+        } else if (wireless) {
+            desc = "Android " + Build.VERSION.RELEASE + " · 内核 " + kernel
+                    + "\n当前内核未匹配漏洞模块，可使用下面的无线调试 / USB 5555。";
+        } else {
+            desc = "Android " + Build.VERSION.RELEASE + " · 内核 " + kernel
+                    + "\n当前内核未匹配漏洞模块，也未找到无线调试入口；可用 USB 5555 或手动启动 Shizuku。";
+        }
+        TextView vulnDesc = view.text(desc, 12, C_TEXT2, false);
         vulnDesc.setLineSpacing(0, 1.35f);
         view.add(vulnCard, vulnDesc, 10);
 
-        exploitBtn = view.primaryButton("开始激活");
+        exploitBtn = view.primaryButton(exploitModule != null ? "开始激活"
+                : (wireless ? "去无线调试" : "查看可用方式"));
         LinearLayout.LayoutParams vblp = view.lp(MP, view.dp(52));
         vblp.topMargin = view.dp(16);
-        exploitBtn.setOnClickListener(v -> startExploitActivation());
+        exploitBtn.setOnClickListener(v -> {
+            if (exploitModule != null) {
+                startExploitActivation(exploitModule);
+                return;
+            }
+            if (wifiSec[0] != null && !wifiSec[0].expanded) wifiSec[0].toggle();
+            if (wireless) openWirelessDebugging();
+            else toast("没有可用的自动漏洞模块，请用 USB 5555 或手动启动 Shizuku");
+        });
         vulnCard.addView(exploitBtn, vblp);
 
-        TextView vulnHint = view.text("第一次会弹 USB 调试授权，勾“始终允许”。",
+        TextView vulnHint = view.text(exploitModule != null
+                        ? "第一次会弹 USB 调试授权，勾“始终允许”。"
+                        : (wireless ? "无线调试入口在系统设置里，配对码以弹窗为准。"
+                        : "没有匹配的漏洞模块，请用 USB 5555。"),
                 11, C_MUTED, false);
         view.add(vulnCard, vulnHint, 10);
         col.addView(vulnCard);
 
-        Ui.Section[] wifiSec = new Ui.Section[1];
         wifiSec[0] = new Ui.Section(view, "02", "无线 / USB 调试",
                 "配对码、仅启动、USB 5555", "wifi", false, view -> wifiSec[0].toggle());
         LinearLayout card = wifiSec[0].body;
-        TextView hwNote = view.text("这台华为没有无线调试入口，用上面的漏洞或 USB 5555。",
+        TextView hwNote = view.text(wireless
+                        ? "无线调试入口可用；没有的话用 USB 5555。"
+                        : "这台设备没有无线调试入口，可用上面的漏洞或 USB 5555。",
                 11, C_MUTED, false);
         hwNote.setLineSpacing(0, 1.3f);
         view.add(card, hwNote, 12);
@@ -1901,17 +1929,27 @@ public class MainActivity extends Activity {
     }
 
     private void startExploitActivation() {
+        ExploitModules.Module mod = ExploitModules.matchKernel();
+        if (mod == null) {
+            log("当前内核未匹配漏洞模块");
+            toast("当前内核没有可用漏洞模块");
+            return;
+        }
+        startExploitActivation(mod);
+    }
+
+    private void startExploitActivation(ExploitModules.Module mod) {
         if (running) return;
         running = true;
         busyButtons(false);
         setStatus("正在注入…");
-        log("开始漏洞激活");
+        log("开始 " + mod.name + " 激活");
         startProgress();
 
         submit(() -> {
                 try {
                     AutoStarter.CmdResult er = AutoStarter.runBinary(MainActivity.this,
-                            "libdwprop.so", 300000);
+                            mod.binary, 300000);
                     log("漏洞注入输出：\n" + er.output.trim());
                     if (!AutoStarter.portOpen(5555)) {
                         for (int i = 0; i < 10 && !AutoStarter.portOpen(5555); i++) {

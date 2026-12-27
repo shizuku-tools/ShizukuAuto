@@ -8,11 +8,11 @@ https://github.com/li20100601/ShizukuAuto （Releases 里放 APK，根目录 `up
 
 ## APK
 
-`ShizukuAuto.apk`（arm64-v8a，minSdk 23 / targetSdk 28，v1.6.6，versionCode 166）。
+`ShizukuAuto.apk`（arm64-v8a，minSdk 23 / targetSdk 28，v2.0.0，versionCode 200）。
 
 ## 功能
 
-- **本机漏洞激活**：针对本机 5.4.86 内核，使用 DirtyWrap（CVE-2026-145930）页缓存写进入 init 域，写入 `persist.adb.tcp.port=5555` 并重启 adbd，然后启动 Shizuku。仅本次开机注入；只改页缓存，重启还原。
+- **通用激活**：激活页先探测内核、无线调试入口与可用漏洞模块。匹配内核时显示对应漏洞模块（当前 5.4.86 → DirtyWrap，CVE-2026-145930），无匹配模块时引导使用无线调试或 USB 5555。漏洞模块在 `ExploitModules` 注册表里按内核前缀匹配。
 - **无线 / USB 调试**：配对并启动、仅启动、USB 5555；没有 `start.sh` 时自动用新版 Shizuku 的 `libshizuku.so --apk=...` 启动。
 - **状态识别**：打开 App / 回到 App 会自动检测 5555 与 `shizuku_server`，状态板显示“已激活 / 未激活 / 待授权”，激活后整块点亮为橙色描边；下方等宽读数显示 5555 端口与机型；点击状态可立即刷新。
 - **自动拉起**：检测到 5555 已开但 Shizuku 未运行时，App 自动启动 server；后台 `BootService` 也在开机时尝试拉起。
@@ -53,7 +53,7 @@ https://github.com/li20100601/ShizukuAuto （Releases 里放 APK，根目录 `up
 
 - 华为移除了无线调试入口（`Settings$WirelessDebuggingActivity` 不存在），无线配对模式不可用。
 - 可用路径：**本机漏洞激活**（推荐）或 **USB 5555**。
-- 漏洞模式只适用于当前 5.4.86 内核；系统更新后可能失效。
+- 漏洞模块只匹配已注册的内核（当前 5.4.86）；系统更新后可能失效。
 - HarmonyOS 的应用启动管理可能拦截 `BOOT_COMPLETED`；若重启后没有自动启动，请允许 ShizukuAuto 自启动/后台活动。打开一次 App 也会自动检测并拉起 Shizuku。
 - 首次 USB 调试授权必须勾选“始终允许”，否则重启后需要重新授权。
 

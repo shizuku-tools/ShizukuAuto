@@ -144,8 +144,13 @@ final class AutoStarter {
 
     static boolean ensurePortWithExploit(Context ctx, Sink sink) throws Exception {
         if (portOpen(5555)) { log(sink, "5555 已开启"); return true; }
-        log(sink, "运行 DirtyWrap 注入…");
-        CmdResult r = runBinary(ctx, "libdwprop.so", 300000);
+        ExploitModules.Module mod = ExploitModules.matchKernel();
+        if (mod == null) {
+            log(sink, "当前内核无匹配漏洞模块，跳过注入");
+            return false;
+        }
+        log(sink, "运行 " + mod.name + " 注入…");
+        CmdResult r = runBinary(ctx, mod.binary, 300000);
         String out = r.output.trim();
         if (!out.isEmpty()) log(sink, out);
         for (int i = 0; i < 10; i++) {
