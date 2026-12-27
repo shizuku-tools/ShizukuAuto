@@ -8,7 +8,7 @@ https://github.com/li20100601/ShizukuAuto （Releases 里放 APK，根目录 `up
 
 ## APK
 
-`ShizukuAuto.apk`（arm64-v8a，minSdk 23 / targetSdk 28，v2.1.0，versionCode 210）。
+`ShizukuAuto.apk`（arm64-v8a，minSdk 23 / targetSdk 28，v2.1.1，versionCode 211）。
 
 ## 功能
 

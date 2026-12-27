@@ -1,7 +1,7 @@
 {
-  "versionCode": 210,
-  "versionName": "2.1.0",
-  "apkUrl": "https://gh-proxy.com/https://github.com/li20100601/ShizukuAuto/releases/download/v2.1.0/ShizukuAuto.apk",
-  "sha256": "4935f7eb5738e5aa98097d2e92cddf79e063ded11416887877d0550b5828cc1a",
-  "notes": "通用激活：内核精确匹配、路径探测显示、无线/USB 引导、漏洞模块注册表"
+  "versionCode": 211,
+  "versionName": "2.1.1",
+  "apkUrl": "https://gh-proxy.com/https://github.com/li20100601/ShizukuAuto/releases/download/v2.1.1/ShizukuAuto.apk",
+  "sha256": "9ce0ae02c6e3186955d97b863bdab38c6a80def569ec5c7a391a8b599cb8ae3f",
+  "notes": "增强其他机型无线调试入口探测（多个 Activity/Intent 兼容），通用激活更可靠"
 }
