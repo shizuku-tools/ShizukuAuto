@@ -145,6 +145,9 @@ public class MainActivity extends Activity {
     private android.view.VelocityTracker velocityTracker;
     private FrameLayout openSourceOverlay;
     private FrameLayout adaptOverlay;
+    private FrameLayout devOverlay;
+    private LinearLayout devList;
+    private TextView devStatus;
     private TextView adaptBtn;
     private String lastExploitOutput = "";
     private String lastExploitError = "";
@@ -373,7 +376,8 @@ public class MainActivity extends Activity {
     /** 主界面任意位置右滑开抽屉；抽屉打开后任意位置左滑跟手关闭。 */
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
-        if (view != null && openSourceOverlay == null && adaptOverlay == null) {
+        if (view != null && openSourceOverlay == null && adaptOverlay == null
+                && devOverlay == null) {
             final int action = ev.getActionMasked();
             if (action == MotionEvent.ACTION_DOWN) {
                 if (velocityTracker == null) velocityTracker = android.view.VelocityTracker.obtain();
@@ -716,6 +720,19 @@ public class MainActivity extends Activity {
         openWrap.addView(openInfo, view.lp(MP, view.dp(40)));
         openCard.addView(openWrap, view.lp(MP, WC));
         body.addView(openCard, view.lp(MP, WC));
+
+        // ---- 开发者（仅本机可见） ----
+        if (DevFeedback.isDeveloper(this)) {
+            body.addView(drawerSection("开发者"));
+            LinearLayout devCard = drawerCard();
+            devCard.setPadding(view.dp(2), view.dp(2), view.dp(2), view.dp(2));
+            devCard.addView(drawerQuickRow(R.drawable.ic_tab_log, "用户适配反馈",
+                    "其他用户提交的机型信息 · 仅本机可见", v -> {
+                        hideDrawer();
+                        showDeveloperFeedback();
+                    }));
+            body.addView(devCard, view.lp(MP, WC));
+        }
 
         // ---- 设备 ----
         body.addView(drawerSection("设备"));
@@ -1188,6 +1205,143 @@ public class MainActivity extends Activity {
         if (adaptOverlay == null) return;
         final FrameLayout overlay = adaptOverlay;
         adaptOverlay = null;
+        ViewGroup content = findViewById(android.R.id.content);
+        if (reducedMotion()) {
+            content.removeView(overlay);
+            return;
+        }
+        overlay.animate().alpha(0f).setDuration(140L)
+                .withEndAction(() -> content.removeView(overlay)).start();
+    }
+
+    private void showDeveloperFeedback() {
+        if (!DevFeedback.isDeveloper(this) || devOverlay != null) return;
+        final FrameLayout overlay = new FrameLayout(this);
+        devOverlay = overlay;
+        overlay.setClickable(true);
+        View scrim = new View(this);
+        scrim.setBackgroundColor(0x99000000);
+        scrim.setOnClickListener(v -> hideDevFeedback());
+        overlay.addView(scrim, new FrameLayout.LayoutParams(MP, MP));
+
+        LinearLayout card = view.box(LinearLayout.VERTICAL);
+        card.setBackground(view.outlined(view.round(C_CARD, 20), C_LINE, 1));
+        card.setPadding(view.dp(18), view.dp(18), view.dp(18), view.dp(14));
+        card.setClickable(true);
+
+        card.addView(view.text("用户适配反馈", 18, C_INK, true), view.lp(MP, WC));
+        TextView sub = view.text("其他用户提交的机型信息 · 仅本机可见", 11, C_MUTED, false);
+        LinearLayout.LayoutParams slp = view.lp(MP, WC);
+        slp.topMargin = view.dp(4);
+        card.addView(sub, slp);
+
+        devStatus = view.text("正在获取…", 11, C_MUTED, false);
+        LinearLayout.LayoutParams stlp = view.lp(MP, WC);
+        stlp.topMargin = view.dp(10);
+        card.addView(devStatus, stlp);
+
+        ScrollView sc = new ScrollView(this);
+        sc.setVerticalScrollBarEnabled(false);
+        devList = view.box(LinearLayout.VERTICAL);
+        sc.addView(devList, new FrameLayout.LayoutParams(MP, WC));
+        LinearLayout.LayoutParams sclp = view.lp(MP, WC);
+        sclp.topMargin = view.dp(6);
+        card.addView(sc, sclp);
+
+        LinearLayout btns = view.hbox();
+        TextView refresh = view.outlineButton("刷新");
+        refresh.setTextSize(13);
+        refresh.setOnClickListener(v -> loadDevFeedback());
+        LinearLayout.LayoutParams rlp = view.lp(0, view.dp(42), 1f);
+        btns.addView(refresh, rlp);
+        TextView close = view.outlineButton("关闭");
+        close.setTextSize(13);
+        close.setOnClickListener(v -> hideDevFeedback());
+        LinearLayout.LayoutParams clp = view.lp(0, view.dp(42), 1f);
+        clp.leftMargin = view.dp(8);
+        btns.addView(close, clp);
+        LinearLayout.LayoutParams blp = view.lp(MP, WC);
+        blp.topMargin = view.dp(10);
+        card.addView(btns, blp);
+
+        FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(MP, WC, Gravity.CENTER);
+        cardLp.leftMargin = view.dp(18);
+        cardLp.rightMargin = view.dp(18);
+        overlay.addView(card, cardLp);
+
+        ViewGroup content = findViewById(android.R.id.content);
+        content.addView(overlay, new FrameLayout.LayoutParams(MP, MP));
+        if (!reducedMotion()) {
+            overlay.setAlpha(0f);
+            overlay.animate().alpha(1f).setDuration(180L).start();
+        }
+        loadDevFeedback();
+    }
+
+    private void loadDevFeedback() {
+        if (devStatus != null) devStatus.setText("正在获取…");
+        if (devList != null) devList.removeAllViews();
+        submit(() -> {
+            try {
+                final java.util.List<DevFeedback.Item> items = DevFeedback.fetch();
+                ui.post(() -> renderDevFeedback(items, null));
+            } catch (Exception e) {
+                ui.post(() -> renderDevFeedback(null, e.getMessage()));
+            }
+        });
+    }
+
+    private void renderDevFeedback(java.util.List<DevFeedback.Item> items, String err) {
+        if (devOverlay == null || devList == null || devStatus == null) return;
+        devList.removeAllViews();
+        if (err != null) {
+            devStatus.setText("获取失败：" + (err == null ? "未知错误" : err));
+            return;
+        }
+        if (items == null || items.isEmpty()) {
+            devStatus.setText("还没有用户提交适配反馈");
+            return;
+        }
+        devStatus.setText("共 " + items.size() + " 条");
+        for (int i = 0; i < items.size(); i++) {
+            if (i > 0) devList.addView(drawerSeparator(0));
+            final DevFeedback.Item it = items.get(i);
+            LinearLayout row = view.box(LinearLayout.VERTICAL);
+            row.setPadding(view.dp(4), view.dp(10), view.dp(4), view.dp(10));
+            row.addView(view.text(it.title, 13, C_INK, true), view.lp(MP, WC));
+            String meta = it.state + " · " + it.created.replace("T", " ").replace("Z", "");
+            TextView metaView = view.text(meta, 10, C_MUTED, false);
+            metaView.setTypeface(Typeface.MONOSPACE);
+            LinearLayout.LayoutParams mlp = view.lp(MP, WC);
+            mlp.topMargin = view.dp(2);
+            row.addView(metaView, mlp);
+            String body = it.body == null ? "" : it.body.trim();
+            if (body.length() > 1500) body = body.substring(0, 1500) + "…";
+            TextView bodyView = view.text(body, 11, C_TEXT2, false);
+            bodyView.setTypeface(Typeface.MONOSPACE);
+            bodyView.setLineSpacing(0, 1.2f);
+            LinearLayout.LayoutParams blp = view.lp(MP, WC);
+            blp.topMargin = view.dp(4);
+            row.addView(bodyView, blp);
+            if (it.url != null && !it.url.isEmpty()) {
+                view.press(row);
+                row.setOnClickListener(v -> {
+                    try {
+                        Intent i2 = new Intent(Intent.ACTION_VIEW, Uri.parse(it.url));
+                        i2.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        startActivity(i2);
+                    } catch (Exception ignored) {
+                    }
+                });
+            }
+            devList.addView(row, view.lp(MP, WC));
+        }
+    }
+
+    private void hideDevFeedback() {
+        if (devOverlay == null) return;
+        final FrameLayout overlay = devOverlay;
+        devOverlay = null;
         ViewGroup content = findViewById(android.R.id.content);
         if (reducedMotion()) {
             content.removeView(overlay);
@@ -2574,6 +2728,10 @@ public class MainActivity extends Activity {
 
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (devOverlay != null && keyCode == KeyEvent.KEYCODE_BACK) {
+            hideDevFeedback();
+            return true;
+        }
         if (adaptOverlay != null && keyCode == KeyEvent.KEYCODE_BACK) {
             hideAdaptFeedback();
             return true;
