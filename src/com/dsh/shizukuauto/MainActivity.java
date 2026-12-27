@@ -147,6 +147,7 @@ public class MainActivity extends Activity {
     private FrameLayout adaptOverlay;
     private FrameLayout devOverlay;
     private LinearLayout devList;
+    private MaxHeightScrollView devScroll;
     private TextView devStatus;
     private TextView adaptBtn;
     private String lastExploitOutput = "";
@@ -1246,8 +1247,15 @@ public class MainActivity extends Activity {
         stlp.topMargin = view.dp(10);
         card.addView(devStatus, stlp);
 
-        ScrollView sc = new ScrollView(this);
-        sc.setVerticalScrollBarEnabled(false);
+        int screenH = getResources().getDisplayMetrics().heightPixels;
+        int maxList = Math.min(view.dp(430), screenH - view.dp(280));
+        maxList = Math.max(view.dp(160), maxList);
+        MaxHeightScrollView sc = new MaxHeightScrollView(this);
+        devScroll = sc;
+        sc.setMaxHeight(maxList);
+        sc.setVerticalScrollBarEnabled(true);
+        sc.setScrollbarFadingEnabled(false);
+        sc.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
         devList = view.box(LinearLayout.VERTICAL);
         sc.addView(devList, new FrameLayout.LayoutParams(MP, WC));
         LinearLayout.LayoutParams sclp = view.lp(MP, WC);
@@ -1308,14 +1316,34 @@ public class MainActivity extends Activity {
             devStatus.setText("还没有用户提交适配反馈");
             return;
         }
-        devStatus.setText("共 " + items.size() + " 条");
+        devStatus.setText("共 " + items.size() + " 条 · 上下滑动查看");
         for (int i = 0; i < items.size(); i++) {
             if (i > 0) devList.addView(drawerSeparator(0));
             final DevFeedback.Item it = items.get(i);
             LinearLayout row = view.box(LinearLayout.VERTICAL);
             row.setPadding(view.dp(4), view.dp(10), view.dp(4), view.dp(10));
-            row.addView(view.text(it.title, 13, C_INK, true), view.lp(MP, WC));
             String meta = it.state + " · " + it.created.replace("T", " ").replace("Z", "");
+            final String fullText = it.title + "\n" + meta + "\n\n"
+                    + (it.body == null ? "" : it.body.trim());
+
+            LinearLayout titleRow = view.hbox();
+            titleRow.setGravity(Gravity.CENTER_VERTICAL);
+            titleRow.addView(view.text(it.title, 13, C_INK, true), view.lp(0, WC, 1f));
+            TextView copyBtn = view.text("复制", 11, C_ACCENT, true);
+            copyBtn.setGravity(Gravity.CENTER);
+            copyBtn.setBackground(view.outlined(view.round(C_SOFT, 14), C_LINE, 1));
+            copyBtn.setPadding(view.dp(12), view.dp(6), view.dp(12), view.dp(6));
+            copyBtn.setOnClickListener(v -> {
+                try {
+                    ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                    if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("适配反馈", fullText));
+                    toast("已复制这条反馈");
+                } catch (Exception ignored) {
+                }
+            });
+            titleRow.addView(copyBtn);
+            row.addView(titleRow, view.lp(MP, WC));
+
             TextView metaView = view.text(meta, 10, C_MUTED, false);
             metaView.setTypeface(Typeface.MONOSPACE);
             LinearLayout.LayoutParams mlp = view.lp(MP, WC);
@@ -1342,12 +1370,16 @@ public class MainActivity extends Activity {
             }
             devList.addView(row, view.lp(MP, WC));
         }
+        if (devScroll != null) {
+            devScroll.post(() -> devScroll.scrollTo(0, 0));
+        }
     }
 
     private void hideDevFeedback() {
         if (devOverlay == null) return;
         final FrameLayout overlay = devOverlay;
         devOverlay = null;
+        devScroll = null;
         ViewGroup content = findViewById(android.R.id.content);
         if (reducedMotion()) {
             content.removeView(overlay);
@@ -3063,6 +3095,33 @@ public class MainActivity extends Activity {
     /** 文案可被小更新补丁覆盖：按原文做 key，找不到就用原文。 */
     private String copy(String key, String fallback) {
         return PatchStore.get(this, key, fallback);
+    }
+
+
+    /** 开发者反馈列表的限高滚动容器：内容少时自适应，超出就裁剪并可下滑。 */
+    private static class MaxHeightScrollView extends ScrollView {
+        private int maxHeight = 0;
+
+        MaxHeightScrollView(Context c) {
+            super(c);
+        }
+
+        void setMaxHeight(int h) {
+            maxHeight = h;
+            requestLayout();
+        }
+
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            if (maxHeight > 0) {
+                int mode = MeasureSpec.getMode(heightMeasureSpec);
+                int size = MeasureSpec.getSize(heightMeasureSpec);
+                if (mode == MeasureSpec.UNSPECIFIED || size > maxHeight) {
+                    heightMeasureSpec = MeasureSpec.makeMeasureSpec(maxHeight, MeasureSpec.AT_MOST);
+                }
+            }
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+        }
     }
 
 }

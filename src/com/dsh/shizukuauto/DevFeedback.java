@@ -18,8 +18,10 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /** 开发者专用：本机判定 + 拉取适配反馈（应用内直发 + GitHub Issue）。 */
 final class DevFeedback {
@@ -83,7 +85,7 @@ final class DevFeedback {
         c.setConnectTimeout(10000);
         c.setReadTimeout(15000);
         c.setRequestProperty("User-Agent", "ShizukuAuto");
-        List<Item> out = new ArrayList<>();
+        Map<String, Item> byId = new LinkedHashMap<>();
         try {
             int code = c.getResponseCode();
             if (code != 200) throw new Exception("ntfy HTTP " + code);
@@ -98,7 +100,14 @@ final class DevFeedback {
                     } catch (Exception ignored) {
                         continue;
                     }
-                    if (!"message".equals(o.optString("event"))) continue;
+                    String event = o.optString("event", "");
+                    String id = o.optString("id", "");
+                    if ("message_delete".equals(event)) {
+                        String target = o.optString("sequence_id", id);
+                        if (!target.isEmpty()) byId.remove(target);
+                        continue;
+                    }
+                    if (!"message".equals(event)) continue;
                     String msg = o.optString("message", "");
                     if (msg.trim().isEmpty()) continue;
                     Item it = new Item();
@@ -108,12 +117,13 @@ final class DevFeedback {
                     it.created = time > 0 ? fmt.format(new Date(time * 1000L)) : "";
                     it.state = "应用内";
                     it.url = "";
-                    out.add(it);
+                    byId.put(id, it);
                 }
             }
         } finally {
             c.disconnect();
         }
+        List<Item> out = new ArrayList<>(byId.values());
         Collections.reverse(out);
         return out;
     }
