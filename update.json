@@ -1,7 +1,7 @@
 {
-  "versionCode": 241,
-  "versionName": "2.4.1",
-  "apkUrl": "https://gh-proxy.com/https://github.com/li20100601/ShizukuAuto/releases/download/v2.4.1/ShizukuAuto.apk",
-  "sha256": "81b152750a3acaff3acd3b1bb405ad492ee7c6b9e1a613bd126c8f87e1d6cfa6",
-  "notes": "开发者反馈页：每条可复制，列表限制窗口高度并支持向下滑动"
+  "versionCode": 251,
+  "versionName": "2.5.1",
+  "apkUrl": "https://gh-proxy.com/https://github.com/li20100601/ShizukuAuto/releases/download/v2.5.1/ShizukuAuto.apk",
+  "sha256": "2acf3a998b63700767db4a8e5258f8079274ca195ffd9a5270d8fa71bb80f778",
+  "notes": "用户适配反馈页加入卡片入场、标签切换、列表交错入场与多选工具条动画"
 }

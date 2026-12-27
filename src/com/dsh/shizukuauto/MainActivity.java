@@ -162,6 +162,8 @@ public class MainActivity extends Activity {
     private int devUnreadCount = 0;
     private int devReadCount = 0;
     private boolean devSelectMode = false;
+    private boolean devSelBarShown = false;
+    private boolean devAnimateList = true;
     private final java.util.Set<String> devReadIds = new java.util.HashSet<>();
     private final java.util.Set<String> devDeletedIds = new java.util.HashSet<>();
     private final java.util.Set<String> devSelectedIds = new java.util.HashSet<>();
@@ -1269,6 +1271,8 @@ public class MainActivity extends Activity {
         loadDevState();
         devSelectedIds.clear();
         devSelectMode = false;
+        devSelBarShown = false;
+        devAnimateList = true;
         devTab = 0;
         devAllItems = new ArrayList<>();
         devVisibleItems = new ArrayList<>();
@@ -1377,6 +1381,13 @@ public class MainActivity extends Activity {
         if (!reducedMotion()) {
             overlay.setAlpha(0f);
             overlay.animate().alpha(1f).setDuration(180L).start();
+            card.setScaleX(0.97f);
+            card.setScaleY(0.97f);
+            card.setTranslationY(view.dp(14));
+            card.animate().scaleX(1f).scaleY(1f).translationY(0f)
+                    .setDuration(240L)
+                    .setInterpolator(new DecelerateInterpolator(1.5f))
+                    .start();
         }
         updateDevSelectionUi();
         loadDevFeedback();
@@ -1393,6 +1404,7 @@ public class MainActivity extends Activity {
                     devAllItems = new ArrayList<>(items);
                     devSelectedIds.clear();
                     devSelectMode = false;
+                    devAnimateList = true;
                     devResetScroll = true;
                     renderDevFeedback(devAllItems, null);
                 });
@@ -1407,6 +1419,7 @@ public class MainActivity extends Activity {
         t.setGravity(Gravity.CENTER);
         t.setClickable(true);
         t.setFocusable(true);
+        view.press(t);
         return t;
     }
 
@@ -1425,6 +1438,7 @@ public class MainActivity extends Activity {
         devTab = idx;
         devSelectMode = false;
         devSelectedIds.clear();
+        devAnimateList = true;
         devResetScroll = true;
         renderDevFeedback(devAllItems, null);
     }
@@ -1550,6 +1564,7 @@ public class MainActivity extends Activity {
         b.setBackground(view.outlined(view.round(C_SOFT, 14), C_LINE, 1));
         b.setPadding(view.dp(12), view.dp(6), view.dp(12), view.dp(6));
         b.setClickable(true);
+        view.press(b);
         return b;
     }
 
@@ -1600,13 +1615,59 @@ public class MainActivity extends Activity {
             devScroll.post(() -> devScroll.scrollTo(0, 0));
             devResetScroll = false;
         }
+        if (devAnimateList) {
+            devAnimateList = false;
+            if (!reducedMotion() && devList != null) {
+                devList.post(this::animateDevListIn);
+            }
+        }
+    }
+
+    private void animateDevSelBar() {
+        if (devSelBar == null) return;
+        final LinearLayout bar = devSelBar;
+        boolean show = devSelectMode;
+        if (show == devSelBarShown) return;
+        devSelBarShown = show;
+        bar.animate().cancel();
+        if (reducedMotion()) {
+            bar.setVisibility(show ? View.VISIBLE : View.GONE);
+            bar.setAlpha(1f);
+            bar.setTranslationY(0f);
+            return;
+        }
+        if (show) {
+            bar.setVisibility(View.VISIBLE);
+            bar.setAlpha(0f);
+            bar.setTranslationY(-view.dp(10));
+            bar.animate().alpha(1f).translationY(0f).setDuration(190L)
+                    .setInterpolator(new DecelerateInterpolator()).start();
+        } else {
+            bar.animate().alpha(0f).translationY(-view.dp(10)).setDuration(140L)
+                    .withEndAction(() -> {
+                        if (bar == devSelBar && !devSelectMode) bar.setVisibility(View.GONE);
+                    }).start();
+        }
+    }
+
+    private void animateDevListIn() {
+        if (devList == null) return;
+        int count = devList.getChildCount();
+        for (int i = 0; i < count; i++) {
+            View child = devList.getChildAt(i);
+            child.setAlpha(0f);
+            child.setTranslationY(view.dp(14));
+            child.animate().alpha(1f).translationY(0f)
+                    .setDuration(240L)
+                    .setStartDelay(Math.min(i, 10) * 24L)
+                    .setInterpolator(new DecelerateInterpolator())
+                    .start();
+        }
     }
 
     private void updateDevSelectionUi() {
         if (devSelectMode && devSelectedIds.isEmpty()) devSelectMode = false;
-        if (devSelBar != null) {
-            devSelBar.setVisibility(devSelectMode ? View.VISIBLE : View.GONE);
-        }
+        animateDevSelBar();
         if (devDeleteSelectedBtn != null) {
             int n = devSelectedIds.size();
             devDeleteSelectedBtn.setText(n > 0 ? "删除所选 (" + n + ")" : "删除所选");
@@ -1635,6 +1696,10 @@ public class MainActivity extends Activity {
         devResetScroll = false;
         renderDevFeedback(devAllItems, null);
         if (devScroll != null) devScroll.post(() -> devScroll.scrollTo(0, y));
+        if (!reducedMotion() && devList != null) {
+            devList.setAlpha(0.55f);
+            devList.animate().alpha(1f).setDuration(170L).start();
+        }
     }
 
     private void toggleDevRead(DevFeedback.Item it) {
@@ -1684,6 +1749,7 @@ public class MainActivity extends Activity {
         devTabUnread = null;
         devTabRead = null;
         devSelectMode = false;
+        devSelBarShown = false;
         devSelectedIds.clear();
         ViewGroup content = findViewById(android.R.id.content);
         if (reducedMotion()) {
