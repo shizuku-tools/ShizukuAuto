@@ -2,6 +2,10 @@
 
 深色控制台风格：圆角面板卡片 + 发丝线描边、等宽读数、唯一橙色主操作；信号格进度条、编号面板标题、可折叠面板、底栏顶部指示线；带状态刷新、开机自启，启动时静默检查更新。
 
+## 仓库
+
+https://github.com/li20100601/ShizukuAuto （Releases 里放 APK，根目录 `update.json` 作为内置更新清单）
+
 ## APK
 
 `ShizukuAuto.apk`（arm64-v8a，minSdk 23 / targetSdk 28，v1.5.2，versionCode 152）。
