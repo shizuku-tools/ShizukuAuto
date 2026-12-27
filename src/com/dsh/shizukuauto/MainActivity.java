@@ -601,7 +601,7 @@ public class MainActivity extends Activity {
                 kind = "内置更新源";
             }
         }
-        String tail = patch > 0 ? "补丁 v" + patch : "未应用补丁";
+        String tail = patch > 0 ? "补丁 v" + patch : "整包更新";
         String text = "更新源：" + kind + " · " + tail;
         SharedPreferences p = getSharedPreferences("shizukuauto", MODE_PRIVATE);
         String last = p.getString("update_last_msg", "");
