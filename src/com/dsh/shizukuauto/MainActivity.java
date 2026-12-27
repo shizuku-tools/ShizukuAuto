@@ -300,6 +300,7 @@ public class MainActivity extends Activity {
     private SmoothProgressView drawerUpdateBar;
     private volatile long updateDownloaded = -1;
     private volatile long updateDownloadTotal = -1;
+    private long lastDrawerCheckAt = 0;
     private boolean drawerOpen = false;
     private volatile boolean checkingUpdate = false;
     private final java.util.concurrent.atomic.AtomicBoolean updateBusy =
@@ -390,6 +391,7 @@ public class MainActivity extends Activity {
 
         drawerUpdateState = view.text("小更新只换补丁，大更新才重新装 APK。", 11, C_MUTED, false);
         drawerUpdateState.setLineSpacing(0, 1.3f);
+        drawerUpdateState.setMinLines(2);
         view.add(updateCard, drawerUpdateState, 6);
 
         drawerUpdateBar = new SmoothProgressView(this);
@@ -555,15 +557,32 @@ public class MainActivity extends Activity {
         return String.format(java.util.Locale.US, "%.1f MB", bytes / 1048576.0);
     }
 
-    private void applyDownloadProgress() {
-        if (drawerUpdateState == null) return;
+    private String updateBaseLine() {
+        int patch = PatchStore.appliedVersion(this);
+        String kind;
+        try {
+            kind = "内置 " + new java.net.URL(UpdateManager.builtinSource()).getHost();
+        } catch (Exception e) {
+            kind = "内置更新源";
+        }
+        String tail = patch > 0 ? "补丁 v" + patch : "整包更新";
+        return "更新源：" + kind + " · " + tail;
+    }
+
+    private String progressLine() {
         long d = updateDownloaded, t = updateDownloadTotal;
         if (t > 0) {
             int pct = (int) Math.max(0, Math.min(100, d * 100 / t));
-            drawerUpdateState.setText("正在下载 " + pct + "% · " + mb(d) + " / " + mb(t));
-        } else if (d >= 0) {
-            drawerUpdateState.setText("正在下载 " + mb(d) + "…");
+            return "正在下载 " + pct + "% · " + mb(d) + " / " + mb(t);
         }
+        if (d >= 0) return "正在下载 " + mb(d) + "…";
+        return "正在检查…";
+    }
+
+    private void applyDownloadProgress() {
+        if (drawerUpdateState == null) return;
+        long d = updateDownloaded, t = updateDownloadTotal;
+        drawerUpdateState.setText(updateBaseLine() + "\n" + progressLine());
         if (drawerUpdateBar != null) {
             drawerUpdateBar.setVisibility(View.VISIBLE);
             if (t > 0) {
@@ -581,7 +600,7 @@ public class MainActivity extends Activity {
             if (updateDownloadTotal > 0 || updateDownloaded >= 0) {
                 applyDownloadProgress();
             } else {
-                drawerUpdateState.setText("正在检查…");
+                drawerUpdateState.setText(updateBaseLine() + "\n正在检查…");
                 if (drawerUpdateBar != null) drawerUpdateBar.setVisibility(View.GONE);
             }
             drawerUpdateButton.setEnabled(false);
@@ -594,15 +613,7 @@ public class MainActivity extends Activity {
         }
         drawerUpdateButton.setEnabled(true);
         drawerUpdateButton.setAlpha(1f);
-        int patch = PatchStore.appliedVersion(this);
-        String kind;
-        try {
-            kind = "内置 " + new java.net.URL(UpdateManager.builtinSource()).getHost();
-        } catch (Exception e) {
-            kind = "内置更新源";
-        }
-        String tail = patch > 0 ? "补丁 v" + patch : "整包更新";
-        String text = "更新源：" + kind + " · " + tail;
+        String base = updateBaseLine();
         SharedPreferences p = getSharedPreferences("shizukuauto", MODE_PRIVATE);
         String last = p.getString("update_last_msg", "");
         long at = p.getLong("update_last_time", 0);
@@ -615,24 +626,27 @@ public class MainActivity extends Activity {
                 when = String.format(" · %02d:%02d", c.get(java.util.Calendar.HOUR_OF_DAY),
                         c.get(java.util.Calendar.MINUTE));
             }
-            text = text + "\n上次检查：" + last + when;
+            drawerUpdateState.setText(base + "\n上次检查：" + last + when);
             drawerUpdateState.setTextColor(lastOk ? C_OK : C_MUTED);
         } else {
+            drawerUpdateState.setText(base + "\n尚未检查");
             drawerUpdateState.setTextColor(C_MUTED);
         }
-        drawerUpdateState.setText(text);
     }
 
     private void checkUpdateFromDrawer() {
         if (drawerUpdateButton == null || checkingUpdate) return;
+        long now = System.currentTimeMillis();
+        if (now - lastDrawerCheckAt < 600L) return;
+        lastDrawerCheckAt = now;
         if (!updateBusy.compareAndSet(false, true)) {
-            drawerUpdateState.setText("正在检查…");
+            drawerUpdateState.setText(updateBaseLine() + "\n正在检查…");
             return;
         }
         checkingUpdate = true;
         updateDownloaded = -1;
         updateDownloadTotal = -1;
-        drawerUpdateState.setText("正在检查…");
+        drawerUpdateState.setText(updateBaseLine() + "\n正在检查…");
         if (drawerUpdateBar != null) drawerUpdateBar.setVisibility(View.GONE);
         drawerUpdateButton.setEnabled(false);
         drawerUpdateButton.setAlpha(0.5f);
@@ -1699,7 +1713,7 @@ public class MainActivity extends Activity {
     private void updateStatus(String text) {
         ui.post(() -> {
             if (drawerUpdateState != null) {
-                drawerUpdateState.setText(text);
+                drawerUpdateState.setText(updateBaseLine() + "\n" + text);
                 drawerUpdateState.setTextColor(C_MUTED);
             }
         });

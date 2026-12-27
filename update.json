@@ -1,7 +1,7 @@
 {
-  "versionCode": 157,
-  "versionName": "1.5.7",
-  "apkUrl": "https://gh-proxy.com/https://github.com/li20100601/ShizukuAuto/releases/download/v1.5.7/ShizukuAuto.apk",
-  "sha256": "aca10a23fa6a49d67d679463dd4c374696d84e425f1a0100fe116d3a9db4682a",
-  "notes": "下载显示百分比进度条；去掉自定义源；加强互斥保护"
+  "versionCode": 158,
+  "versionName": "1.5.8",
+  "apkUrl": "https://gh-proxy.com/https://github.com/li20100601/ShizukuAuto/releases/download/v1.5.8/ShizukuAuto.apk",
+  "sha256": "5da0103633f480e31877e0eab8a441cb4150157add9905d034d8ba51a600cdb7",
+  "notes": "更新卡片固定两行，连续点检查不再闪烁；点击防抖"
 }
