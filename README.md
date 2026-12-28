@@ -8,7 +8,7 @@ https://github.com/shizuku-tools/ShizukuAuto （Releases 里放 APK，根目录 
 
 ## APK
 
-`ShizukuAuto.apk`（arm64-v8a，minSdk 23 / targetSdk 28，v2.5.3，versionCode 253）。
+`ShizukuAuto.apk`（arm64-v8a，minSdk 23 / targetSdk 28，v2.5.4，versionCode 254）。
 
 ## 功能
 
@@ -71,3 +71,8 @@ https://github.com/shizuku-tools/ShizukuAuto （Releases 里放 APK，根目录 
 ```
 
 依赖：`android-23` 资源包、`android-35` Java 编译包、`aapt2`、`dx`、`apksigner`、`zipalign`、JDK、`keytool`。
+
+## 激活
+
+- 自动识别 Shizuku 13.6 的新服务入口（`rikka.shizuku.server.ShizukuService` + APK 内 `lib/<abi>`），替代已移除的 `moe.shizuku.server.ShizukuServer` 和 `start.sh`
+- 保留旧版 Shizuku 的 `start.sh` / 旧入口回退启动

@@ -1,7 +1,7 @@
 {
-  "versionCode": 253,
-  "versionName": "2.5.3",
-  "apkUrl": "https://gh-proxy.com/https://github.com/shizuku-tools/ShizukuAuto/releases/download/v2.5.3/ShizukuAuto.apk",
-  "sha256": "b9d712f7b55024fe4d3012dd97f1bd9aca09cbcb396028de53c93a19bb2b8cb8",
-  "notes": "仓库迁移到 shizuku-tools/ShizukuAuto，同步所有链接与更新源"
+  "versionCode": 254,
+  "versionName": "2.5.4",
+  "apkUrl": "https://gh-proxy.com/https://github.com/shizuku-tools/ShizukuAuto/releases/download/v2.5.4/ShizukuAuto.apk",
+  "sha256": "f5ed79fab8ceffa9d8b2bb9ddadc2cfab5db5bdc25520fe493c01026aa0571fd",
+  "notes": "修复 Shizuku 13.6 无法启动：改用新服务入口 rikka.shizuku.server.ShizukuService，并自动带上 APK 的 native 库路径"
 }

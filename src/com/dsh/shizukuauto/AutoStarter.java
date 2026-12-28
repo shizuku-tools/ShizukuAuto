@@ -202,23 +202,115 @@ final class AutoStarter {
             throws Exception {
         String shizukuApk = getApkPath(ctx, PKG);
         if (shizukuApk == null) throw new Exception("没找到 Shizuku，请先安装 " + PKG);
+        if (isServerRunning(ctx, serial)) {
+            log(sink, "Shizuku server 已在运行");
+            return;
+        }
         boolean started = false;
-        if (new File(START_SH).isFile()) {
+        if (apkHasClass(shizukuApk, "rikka.shizuku.server.ShizukuService")) {
+            String libDir = shizukuLibDir(shizukuApk);
+            if (libDir != null) {
+                String cmd = "CLASSPATH='" + shizukuApk + "' nohup app_process "
+                        + "-Djava.library.path='" + libDir + "' /system/bin "
+                        + "--nice-name=shizuku_server "
+                        + "rikka.shizuku.server.ShizukuService >/dev/null 2>&1 &";
+                CmdResult r = runAdb(ctx, 15000, "-s", serial, "shell", cmd);
+                log(sink, "新版 Shizuku 启动退出码：" + r.code);
+                started = waitServer(ctx, serial, 12000);
+            } else {
+                log(sink, "没找到 Shizuku 的 native 库目录");
+            }
+        }
+        if (!started && new File(START_SH).isFile()) {
             CmdResult r = runAdb(ctx, 15000, "-s", serial, "shell",
                     "sh", START_SH, ">/dev/null", "2>&1", "&");
             log(sink, "start.sh退出码：" + r.code);
-            started = waitServer(ctx, serial, 20000);
+            started = waitServer(ctx, serial, 15000);
         }
         if (!started) {
             CmdResult r = runAdb(ctx, 15000, "-s", serial, "shell",
                     "CLASSPATH=" + shizukuApk,
                     "exec app_process /system/bin moe.shizuku.server.ShizukuServer",
                     ">/dev/null", "2>&1", "&");
-            log(sink, "libshizuku启动退出码：" + r.code);
-            started = waitServer(ctx, serial, 40000);
+            log(sink, "旧版 Shizuku 启动退出码：" + r.code);
+            started = waitServer(ctx, serial, 30000);
         }
         if (!started) throw new Exception("Shizuku server 没起来，请确认 Shizuku 版本支持");
         log(sink, "Shizuku 已启动");
+    }
+
+    private static boolean isServerRunning(Context ctx, String serial) throws Exception {
+        CmdResult r = runAdb(ctx, 5000, "-s", serial, "shell", "ps -A");
+        return r.output.contains("shizuku_server");
+    }
+
+    private static String shizukuLibDir(String apk) {
+        File libBase = new File(new File(apk).getParentFile(), "lib");
+        File[] dirs = libBase.listFiles();
+        if (dirs == null) return null;
+        String[] prefer = {"arm64", "arm64-v8a", "x86_64", "armeabi-v7a", "x86"};
+        for (String name : prefer) {
+            for (File d : dirs) {
+                if (d.isDirectory() && d.getName().equals(name)
+                        && new File(d, "librish.so").isFile()) {
+                    return d.getAbsolutePath();
+                }
+            }
+        }
+        for (File d : dirs) {
+            if (d.isDirectory() && new File(d, "librish.so").isFile()) {
+                return d.getAbsolutePath();
+            }
+        }
+        return null;
+    }
+
+    private static boolean apkHasClass(String apkPath, String className) {
+        String needle = "L" + className.replace('.', '/') + ";";
+        byte[] nb = needle.getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        java.util.zip.ZipFile zf = null;
+        try {
+            zf = new java.util.zip.ZipFile(apkPath);
+            java.util.Enumeration<? extends java.util.zip.ZipEntry> en = zf.entries();
+            while (en.hasMoreElements()) {
+                java.util.zip.ZipEntry ze = en.nextElement();
+                if (!ze.getName().endsWith(".dex")) continue;
+                InputStream in = null;
+                try {
+                    in = zf.getInputStream(ze);
+                    if (containsBytes(in, nb)) return true;
+                } finally {
+                    if (in != null) try { in.close(); } catch (Exception ignored) {}
+                }
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (zf != null) try { zf.close(); } catch (Exception ignored) {}
+        }
+        return false;
+    }
+
+    private static boolean containsBytes(InputStream in, byte[] nb) throws Exception {
+        int keep = nb.length - 1;
+        byte[] tail = new byte[keep];
+        int tailLen = 0;
+        byte[] buf = new byte[65536];
+        int n;
+        while ((n = in.read(buf)) > 0) {
+            byte[] data = new byte[tailLen + n];
+            System.arraycopy(tail, 0, data, 0, tailLen);
+            System.arraycopy(buf, 0, data, tailLen, n);
+            for (int i = 0; i + nb.length <= data.length; i++) {
+                boolean hit = true;
+                for (int j = 0; j < nb.length; j++) {
+                    if (data[i + j] != nb[j]) { hit = false; break; }
+                }
+                if (hit) return true;
+            }
+            tailLen = Math.min(keep, data.length);
+            System.arraycopy(data, data.length - tailLen, tail, 0, tailLen);
+        }
+        return false;
     }
 
     private static boolean waitServer(Context ctx, String serial, long ms) throws Exception {
